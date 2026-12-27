@@ -1,18 +1,9 @@
-import recipeSchema from "../schemas/recipe.schema.json";
+import { storedRecipeSchema } from "./recipe-schema";
+import type { JsonSchema } from "./recipe-schema";
 import type { Env, Recipe } from "./types";
 
 const LEGACY_INDEX_KEY = "data/recipes.json";
 const LEGACY_CLAIM_KEY = "migrations/legacy-owner.json";
-
-interface JsonSchema {
-  type?: string | string[];
-  enum?: unknown[];
-  minimum?: number;
-  required?: string[];
-  properties?: Record<string, JsonSchema>;
-  items?: JsonSchema;
-  additionalProperties?: boolean;
-}
 
 interface LegacyClaim {
   userId: string;
@@ -32,7 +23,7 @@ function matchesType(value: unknown, type: string): boolean {
   return typeof value === type;
 }
 
-function validateSchema(value: unknown, schema: JsonSchema, path = "recipe"): void {
+export function validateSchema(value: unknown, schema: JsonSchema, path = "recipe"): void {
   const expectedTypes = schema.type ? (Array.isArray(schema.type) ? schema.type : [schema.type]) : [];
   if (expectedTypes.length && !expectedTypes.some((type) => matchesType(value, type))) {
     throw new Error(`${path}の形式が不正です`);
@@ -68,7 +59,7 @@ function validSourceUrl(url: string | null): boolean {
 }
 
 export function validateRecipe(value: unknown): asserts value is Recipe {
-  validateSchema(value, recipeSchema);
+  validateSchema(value, storedRecipeSchema);
   const recipe = value as Recipe;
   if (!recipe.id.trim()) throw new Error("レシピIDが必要です");
   if (!recipe.title.trim()) throw new Error("タイトルが必要です");
