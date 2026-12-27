@@ -98,14 +98,19 @@ function changeFilter(changes) {
   $("#filterToggle").focus();
 }
 
-function selectCategory(category) {
+// 選択肢の下のほうで選んでも、結果を先頭から見られるようにする。iPhoneは操作位置を移してもスクロールしない。
+function closeFiltersWith(changes) {
   setFiltersOpen(false);
-  changeFilter({ category });
+  changeFilter(changes);
+  $("#filterToggle").scrollIntoView({ block: "nearest" });
+}
+
+function selectCategory(category) {
+  closeFiltersWith({ category });
 }
 
 function selectSource(source) {
-  setFiltersOpen(false);
-  changeFilter({ source: source === state.source ? "" : source });
+  closeFiltersWith({ source: source === state.source ? "" : source });
 }
 
 // 続けて選べるよう、材料を選んでも絞り込みは開いたままにする。

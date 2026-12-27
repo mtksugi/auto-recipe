@@ -569,6 +569,25 @@ test("引用元で絞り込み、開き直しても条件が残り、外せる",
   await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");
 });
 
+test("選択肢の下のほうで引用元を選んでも、結果を先頭から見せる", async ({ page, request }) => {
+  for (let index = 0; index < 30; index += 1) {
+    await saveRecipe(request, { ...importedRecipe, id: `sample-scroll-${index}`, source: { type: "url", url: "https://scroll.example/a", site: "見本サイト", filename: null } });
+  }
+  // iPhoneのSafariに合わせ、操作位置を移したときと、上の内容が縮んだときの自動スクロールを止める。
+  await page.addInitScript(`
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function () { focus.call(this, { preventScroll: true }); };
+  `);
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/");
+  await page.addStyleTag({ content: "* { overflow-anchor: none; }" });
+  await openFilters(page);
+  await page.locator("#sourceFilters").getByRole("button", { name: /見本サイト/ }).click();
+  await expect(page.locator("#resultCount")).toHaveText("30件のレシピ");
+  await expect(page.locator("#filterToggle")).toBeInViewport();
+  await expect(page.locator(".recipe-card").first()).toBeInViewport();
+});
+
 test("引用元が多いときは一部だけを見せ、残りを開ける", async ({ page, request }) => {
   for (let index = 0; index < 9; index += 1) {
     await saveRecipe(request, { ...importedRecipe, id: `sample-site-${index}`, source: { type: "url", url: `https://site${index}.example/a`, site: null, filename: null } });
