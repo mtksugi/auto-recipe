@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { requireAuthenticatedUser } from "./auth";
-import { deleteUserRecipe, listUserRecipes, saveUserRecipe } from "./coordinator";
+import { checkStepAmountsBackup, deleteUserRecipe, listUserRecipes, saveUserRecipe } from "./coordinator";
 import { organizeNextIngredients, organizeRecipeIngredients, readIngredientList } from "./ingredients";
 import { normalizeRecipe } from "./openai";
+import { convertNextRecipes, countUnmarkedRecipes } from "./step-amounts-conversion";
 import { markSavedRecipe, markStepAmounts } from "./step-amounts";
 import type { NormalizePayload } from "./openai";
 import type { Env, Recipe } from "./types";
@@ -55,6 +56,22 @@ app.get("/api/ingredients", async (context) => {
 app.post("/api/ingredients/organize", async (context) => {
   const user = await requireAuthenticatedUser(context.req.raw, context.env);
   return context.json(await organizeNextIngredients(context.env, user.id));
+});
+
+app.get("/api/step-amounts", async (context) => {
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
+  return context.json({ unmarked: await countUnmarkedRecipes(context.env, user.id) });
+});
+
+app.post("/api/step-amounts/convert", async (context) => {
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
+  const { skip, limit } = await context.req.json<{ skip: string[]; limit: number }>();
+  return context.json(await convertNextRecipes(context.env, user.id, skip, limit));
+});
+
+app.post("/api/step-amounts/check", async (context) => {
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
+  return context.json(await checkStepAmountsBackup(context.env, user.id));
 });
 
 app.get("/data/recipes.json", async (context) => {

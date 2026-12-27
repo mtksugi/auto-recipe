@@ -231,3 +231,126 @@ test("同時に保存しても、すべてのレシピが残る", async ({ reque
   const ids = (await listRecipes(request)).map(({ id }) => id).sort();
   expect(ids).toEqual([...storedRecipes, ...added].map(({ id }) => id).sort());
 });
+
+test("保存済みレシピを10件だけ試してから、残りを変換できる", async ({ page }) => {
+  let unmarked = 12;
+  await page.route("**/api/step-amounts", (route) => route.fulfill({ json: { unmarked } }));
+  await page.route("**/api/step-amounts/check", (route) => route.fulfill({ json: { checked: 12, missing: [], changed: [] } }));
+  await page.route("**/api/step-amounts/convert", async (route) => {
+    const { limit } = route.request().postDataJSON() as { limit: number };
+    const count = Math.min(5, limit, unmarked);
+    unmarked -= count;
+    await route.fulfill({ json: { converted: Array.from({ length: count }, (_, i) => ({ id: `s${unmarked + i}`, title: `架空の料理${unmarked + i}` })), failed: [] } });
+  });
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "10件だけ試す" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("10件の手順に分量を添えました。");
+  await expect(page.locator("#convertedList a")).toHaveCount(10);
+  await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピが2件あります。");
+
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピはありません。");
+  await expect(page.getByRole("button", { name: "すべて変換する" })).toBeHidden();
+});
+
+test("照らし合わせだけが失敗したら、もう一度確かめられる", async ({ page }) => {
+  let unmarked = 1;
+  let ready = false;
+  await page.route("**/api/step-amounts", (route) => route.fulfill({ json: { unmarked } }));
+  await page.route("**/api/step-amounts/convert", async (route) => {
+    unmarked = 0;
+    await route.fulfill({ json: { converted: [{ id: "s", title: "架空の料理" }], failed: [] } });
+  });
+  await page.route("**/api/step-amounts/check", (route) => ready
+    ? route.fulfill({ json: { checked: 1, missing: [], changed: [] } })
+    : route.fulfill({ status: 500, json: { error: "読めません" } }));
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("1件の手順に分量を添えました。");
+  await expect(page.locator("#conversionStatus")).toContainText("照らし合わせられませんでした");
+  await expect(page.locator("#conversionStatus")).toBeFocused();
+
+  ready = true;
+  await page.getByRole("button", { name: "もう一度照らし合わせる" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  await expect(page.locator("#conversionStatus")).toContainText("1件の手順に分量を添えました。");
+  await expect(page.locator("#conversionStatus")).toBeFocused();
+  await expect(page.getByRole("button", { name: "もう一度照らし合わせる" })).toBeHidden();
+});
+
+test("変換が途中で止まったら、続きから試せる", async ({ page }) => {
+  let unmarked = 1;
+  let online = false;
+  let finishCheck = () => {};
+  let finishCount = () => {};
+  let checked = Promise.resolve();
+  let counted = Promise.resolve();
+  await page.route("**/api/step-amounts", async (route) => {
+    await counted;
+    await route.fulfill({ json: { unmarked } });
+  });
+  await page.route("**/api/step-amounts/convert", async (route) => {
+    if (!online) return route.abort();
+    unmarked = 0;
+    await route.fulfill({ json: { converted: [{ id: "s", title: "架空の料理" }], failed: [] } });
+  });
+  await page.route("**/api/step-amounts/check", async (route) => {
+    await checked;
+    await route.fulfill({ json: { checked: 1, missing: [], changed: [] } });
+  });
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("途中で止まりました");
+  await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  const recheck = page.getByRole("button", { name: "もう一度照らし合わせる" });
+  const convertAll = page.getByRole("button", { name: "すべて変換する" });
+  await expect(recheck).toBeVisible();
+  await expect(convertAll).toBeEnabled();
+
+  checked = new Promise((resolve) => { finishCheck = resolve; });
+  counted = new Promise((resolve) => { finishCount = resolve; });
+  await recheck.click();
+  await expect(convertAll).toBeDisabled();
+  finishCheck();
+  await expect(recheck).toBeVisible();
+  await expect(recheck).toBeDisabled();
+  finishCount();
+  await expect(convertAll).toBeEnabled();
+  await expect(recheck).toBeVisible();
+
+  online = true;
+  await convertAll.click();
+  await expect(page.locator("#conversionStatus")).toContainText("1件の手順に分量を添えました。");
+  await expect(convertAll).toBeHidden();
+  await expect(recheck).toBeHidden();
+});
+
+test("最後の応答だけが途切れても、控えと照らし合わせられる", async ({ page }) => {
+  let unmarked = 1;
+  let online = true;
+  await page.route("**/api/step-amounts", (route) => online ? route.fulfill({ json: { unmarked } }) : route.abort());
+  await page.route("**/api/step-amounts/convert", (route) => {
+    unmarked = 0;
+    online = false;
+    return route.abort();
+  });
+  await page.route("**/api/step-amounts/check", (route) => online
+    ? route.fulfill({ json: { checked: 1, missing: [], changed: [] } })
+    : route.abort());
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("照らし合わせられませんでした");
+
+  online = true;
+  await page.getByRole("button", { name: "もう一度照らし合わせる" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピはありません。");
+  await expect(page.getByRole("button", { name: "すべて変換する" })).toBeHidden();
+  await expect(page.locator("#conversionStatus")).toBeFocused();
+});
+
+test("編集中は、保存済みレシピの変換を表示しない", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  await expect(page.getByLabel("タイトル")).toHaveValue(gingerPork.title);
+  await expect(page.locator("#conversionCard")).toBeHidden();
+});

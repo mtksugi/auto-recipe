@@ -131,9 +131,11 @@ function countedMentions(
   const counted: CountedMention[] = [];
   for (const mention of mentions) {
     const text = texts.get(mention.step) ?? "";
-    const bare = mention.phrase.replace(REST_PREFIX, "");
+    const restWord = mention.phrase.match(REST_PREFIX)?.[0] ?? "";
+    const bare = mention.phrase.slice(restWord.length);
+    const lead = text.slice(0, mention.start) + restWord;
     const single = mention.ingredient_ids.length === 1;
-    const saysRest = REST_BEFORE.test(text.slice(0, mention.start)) || bare !== mention.phrase;
+    const saysRest = REST_BEFORE.test(lead);
     const added = ADDED.test(text.slice(mention.start + mention.phrase.length));
     const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
     const previousStep = (id: string) => Math.max(
@@ -154,7 +156,7 @@ function countedMentions(
       if (!single) return rest;
       if (mixture) return false;
       // さじで量る調味料は、別の手順で「しょうゆを加え」と出てきたら追加とみなす。同じ手順や「溶かしたバター」のような言い方なら、前の動作の言い直しとみなす。
-      return mention.role === "add_more" || rest || (previous !== mention.step && added && !/[ただ]$/.test(text.slice(0, mention.start)) && /大さじ|小さじ/.test(item.unit ?? ""));
+      return mention.role === "add_more" || rest || (previous !== mention.step && added && !/[ただ]$/.test(lead) && /大さじ|小さじ/.test(item.unit ?? ""));
     });
     if (!kept.length) continue;
     for (const id of kept) lastStep.set(id, mention.step);
@@ -230,11 +232,15 @@ async function askMarks(recipe: Recipe, env: Env, signal: AbortSignal, missed: s
   return withMarks(recipe, answer as StepAmountsAnswer);
 }
 
+/** まだ印のない手順があり、印を付けられるレシピか。手順番号で答えを受け取るため、番号が重なるレシピには付けられない。 */
+export function needsStepAmounts(recipe: Recipe): boolean {
+  return recipe.ingredients.length > 0 && recipe.steps.some((step) => !step.amounts)
+    && new Set(recipe.steps.map((step) => step.number)).size === recipe.steps.length;
+}
+
 /** まだ印のない手順があれば、レシピ全体に分量の印を付ける。失敗したら、印のないまま返す。 */
 export async function markStepAmounts(env: Env, recipe: Recipe): Promise<Recipe> {
-  if (!env.OPENAI_API_KEY || !recipe.ingredients.length || recipe.steps.every((step) => step.amounts)) return recipe;
-  // 手順番号で答えを受け取るため、番号が重なるレシピには付けられない。
-  if (new Set(recipe.steps.map((step) => step.number)).size !== recipe.steps.length) return recipe;
+  if (!env.OPENAI_API_KEY || !needsStepAmounts(recipe)) return recipe;
   const signal = AbortSignal.timeout(MARK_TIMEOUT_MS);
   let marked = recipe;
   try {
@@ -254,7 +260,7 @@ export async function markSavedRecipe(env: Env, userId: string, recipe: Recipe):
   const marked = await markStepAmounts(env, recipe);
   if (marked === recipe) return recipe;
   try {
-    return await saveUserStepAmounts(env, userId, marked) ? marked : recipe;
+    return (await saveUserStepAmounts(env, userId, [marked])).length ? marked : recipe;
   } catch (error) {
     console.error("手順の分量の印を保存できませんでした", error);
     return recipe;

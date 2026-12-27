@@ -1,5 +1,8 @@
 import { addIngredientEntries, readIngredientEntries } from "./ingredient-storage";
-import { deleteRecipe, readRecipeIndex, saveRecipe, saveStepAmounts } from "./storage";
+import {
+  backUpBeforeStepAmounts, compareWithStepAmountsBackup, deleteRecipe, readRecipeIndex, saveRecipe, saveStepAmounts,
+} from "./storage";
+import type { BackupComparison } from "./storage";
 import type { Env, IngredientEntry, Recipe } from "./types";
 
 const USER_ID_HEADER = "x-auto-recipe-user-id";
@@ -39,8 +42,12 @@ export class UserRecipeCoordinator {
       return Response.json({ recipes });
     }
     if (request.method === "POST" && path === "/step-amounts") {
-      const { recipe } = await request.json<{ recipe: Recipe }>();
-      return Response.json({ saved: await saveStepAmounts(this.env, userId, recipe) });
+      const { recipes } = await request.json<{ recipes: Recipe[] }>();
+      return Response.json({ saved: await saveStepAmounts(this.env, userId, recipes) });
+    }
+    if (request.method === "POST" && path === "/step-amounts/backup") {
+      await backUpBeforeStepAmounts(this.env, userId);
+      return Response.json(await compareWithStepAmountsBackup(this.env, userId));
     }
     if (request.method === "GET" && path === "/ingredients") {
       return Response.json({ entries: await readIngredientEntries(this.env, userId) });
@@ -83,14 +90,21 @@ export async function saveUserRecipe(env: Env, userId: string, recipe: Recipe): 
   return payload.recipes;
 }
 
-export async function saveUserStepAmounts(env: Env, userId: string, recipe: Recipe): Promise<boolean> {
+export async function saveUserStepAmounts(env: Env, userId: string, recipes: Recipe[]): Promise<string[]> {
   const response = await coordinatorResponse(env, userId, "/step-amounts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ recipe }),
+    body: JSON.stringify({ recipes }),
   });
   if (!response.ok) throw new Error(`手順の分量の印を保存できませんでした (${response.status})`);
-  return (await response.json<{ saved: boolean }>()).saved;
+  return (await response.json<{ saved: string[] }>()).saved;
+}
+
+/** 控えがまだなければ取り、今の一覧と照らし合わせる。 */
+export async function checkStepAmountsBackup(env: Env, userId: string): Promise<BackupComparison> {
+  const response = await coordinatorResponse(env, userId, "/step-amounts/backup", { method: "POST" });
+  if (!response.ok) throw new Error(`変換前の控えを確かめられませんでした (${response.status})`);
+  return response.json<BackupComparison>();
 }
 
 export async function deleteUserRecipe(env: Env, userId: string, recipeId: string): Promise<Recipe[]> {

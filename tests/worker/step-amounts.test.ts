@@ -94,6 +94,8 @@ describe("turning the answer into marks", () => {
       ["Aを肉にもみ込む。", "残ったAをかける。"]],
     ["shows a part before what is left of an ingredient", ["酒をふる。", "残った酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
       ["酒（大さじ2の一部）をふる。", "残った酒を加える。"]],
+    ["looks before the whole phrase for what is left in the pan", ["酒を熱し、肉を焼く。", "フライパンに残った酒を加える。"],
+      [mention(1, "酒"), mention(2, "残った酒", { ingredient_ids: ["酒"], role: "again" })], ["酒（大さじ2）を熱し、肉を焼く。", "フライパンに残った酒を加える。"]],
     ["tells a kept portion from a prepared seasoning", ["酒をふる。", "取っておいた酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
       ["酒（大さじ2の一部）をふる。", "取っておいた酒を加える。"]],
     ["does not add a prepared seasoning again", ["酒を煮切る。", "煮切った酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],

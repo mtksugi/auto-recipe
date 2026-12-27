@@ -1,6 +1,8 @@
 import { dropStaleAmounts, updateIngredient, updateSource, updateStep } from "./admin-model.js";
 import { configureEditNavigation } from "./admin-edit.js";
+import { recipeViewerUrl } from "./navigation.js";
 import { saveRecipeAndRedirect } from "./admin-save.js";
+import { backupReport, checkBackup, conversionLimit, conversionReport, convertRecipes, countUnmarked } from "./step-conversion.js";
 import { stepSegments, unmarkedIngredients } from "./step-amounts.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -248,6 +250,85 @@ $("#recipeForm").addEventListener("submit", async (event) => {
   }
 });
 
+async function showConversion() {
+  const unmarked = await countUnmarked(fetch);
+  $("#conversionCount").textContent = unmarked
+    ? `手順に分量を添えていないレシピが${unmarked}件あります。`
+    : "手順に分量を添えていないレシピはありません。";
+  $(".conversion-actions").hidden = !unmarked;
+  $("#convertTrial").hidden = unmarked <= conversionLimit(unmarked, true);
+  if (unmarked) $("#conversionCard").hidden = false;
+  return unmarked;
+}
+
+function conversionStatus(...lines) {
+  $("#conversionStatus").replaceChildren(...lines.map((line) => Object.assign(document.createElement("p"), { textContent: line })));
+}
+
+function appendConverted(converted) {
+  const list = $("#convertedList");
+  // 変換中に開いたリンクの操作位置を失わないよう、増えた分だけを足す。
+  list.append(...converted.slice(list.children.length).map(({ id, title }) => {
+    const row = document.createElement("li");
+    row.append(Object.assign(document.createElement("a"), { href: recipeViewerUrl(id), textContent: title, target: "_blank" }));
+    return row;
+  }));
+}
+
+let postponed = [];
+let resultLines = [];
+let interrupted = false;
+
+async function reportCheck() {
+  $("#recheckBackup").hidden = true;
+  conversionStatus(...resultLines, "変換前の控えと照らし合わせています。");
+  const check = await checkBackup(fetch);
+  conversionStatus(...resultLines, ...backupReport(check));
+  // 途切れた変換は、照らし合わせたあとに保存が終わることもあるため、確かめ直せるようにしておく。
+  $("#recheckBackup").hidden = Boolean(check) && !interrupted;
+}
+
+function disableConversionCard(disabled) {
+  [$("#convertTrial"), $("#convertAll"), $("#recheckBackup")].forEach((item) => { item.disabled = disabled; });
+}
+
+async function convert(button, trial) {
+  disableConversionCard(true);
+  $("#recheckBackup").hidden = true;
+  $("#convertedList").replaceChildren();
+  try {
+    const limit = conversionLimit(await countUnmarked(fetch), trial);
+    conversionStatus(`変換しています。0/${limit}件`);
+    const result = await convertRecipes(fetch, limit, postponed, (converted, failed) => {
+      conversionStatus(`変換しています。${converted.length + failed.length}/${limit}件。この画面を閉じると途中で止まります。`);
+      appendConverted(converted);
+    });
+    postponed = result.failed.map(({ id }) => id);
+    resultLines = conversionReport(result);
+    interrupted = false;
+  } catch (error) {
+    console.error(error);
+    interrupted = true;
+    resultLines = ["変換が途中で止まりました。終わった分は保存しています。残りがあれば、変換のボタンをもう一度押すと続きから変換します。"];
+  }
+  // 応答だけが途切れて、変換は終わっていることもあるため、止まったときも照らし合わせる。
+  await reportCheck();
+  await showConversion().catch(console.error);
+  disableConversionCard(false);
+  // 押したボタンがなくなったら、結果の文へ操作位置を移す。
+  (button.offsetParent ? button : $("#conversionStatus")).focus();
+}
+
+$("#convertTrial").addEventListener("click", (event) => convert(event.currentTarget, true));
+$("#convertAll").addEventListener("click", (event) => convert(event.currentTarget, false));
+$("#recheckBackup").addEventListener("click", async () => {
+  disableConversionCard(true);
+  await reportCheck();
+  await showConversion().catch(console.error);
+  disableConversionCard(false);
+  $("#conversionStatus").focus();
+});
+
 $("#deleteRecipe").addEventListener("click", async () => {
   if (!candidate || !editingRecipeId) return;
   const title = $("#titleInput").value.trim() || candidate.title;
@@ -285,3 +366,4 @@ $("#confirmDelete").addEventListener("click", async () => {
 });
 
 loadRecipeForEditing();
+if (!editingRecipeId) showConversion().catch(console.error);
