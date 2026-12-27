@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalMainIngredient,
   displayAmount,
+  escapeHtml,
   filterRecipes,
   normalize,
   parseNumber,
@@ -9,6 +10,7 @@ import {
   safeHttpUrl,
   scaledAmount,
   scoreRecipe,
+  uniqueValues,
 } from "../../web/js/recipe.js";
 
 const eggRecipe = {
@@ -77,6 +79,29 @@ describe("frontend recipe behavior", () => {
   it("selects the first filtered recipe when the previous selection disappeared", () => {
     expect(resolveSelection([porkRecipe], "egg")).toEqual({ recipe: porkRecipe, changed: true });
     expect(resolveSelection([porkRecipe], "pork")).toEqual({ recipe: porkRecipe, changed: false });
+  });
+
+  it("escapes recipe text before it is placed in HTML", () => {
+    expect(escapeHtml(`<b title="x">'&'</b>`)).toBe("&lt;b title=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/b&gt;");
+    expect(escapeHtml(null)).toBe("");
+  });
+
+  it("lists each filter option once", () => {
+    expect(uniqueValues(["麺", "主菜", "麺"])).toHaveLength(2);
+  });
+
+  it("finds recipes by category, ingredient and tag, and excludes the rest", () => {
+    const tagged = { ...eggRecipe, tags: ["時短"] };
+    expect(scoreRecipe(tagged, "主菜")).toBe(60);
+    expect(scoreRecipe(tagged, "トマト缶")).toBe(-1);
+    expect(scoreRecipe({ ...tagged, title: "炒め物", title_reading: "" }, "トマト")).toBe(40);
+    expect(scoreRecipe(tagged, "時短")).toBe(20);
+  });
+
+  it("shows amounts with units, without units and when missing", () => {
+    expect(displayAmount({ amount: "3", unit: "個", scalable: true }, eggRecipe, 3)).toBe("約4.5個");
+    expect(displayAmount({ amount: "1", unit: "かけ", scalable: false }, eggRecipe, 4)).toBe("1 かけ");
+    expect(displayAmount({ amount: null, unit: null, scalable: false }, eggRecipe, 4)).toBe("適量");
   });
 
   it("accepts only safe source URL schemes", () => {

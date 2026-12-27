@@ -218,15 +218,18 @@ test("レシピを続けて開いてから戻ると、最初に開いたとき�
   await expect(page.locator(".recipe-card")).toHaveCount(13);
   await page.evaluate("window.scrollTo(0, 300)");
   await page.locator(".recipe-card", { hasText: "和え物5（架空）" }).click();
+  // クリックのときに表示位置が少し動くことがあるため、開いた時点の位置を基準にする。
+  const openedAt = await page.evaluate<number>("history.state.listScroll");
   await page.evaluate("window.scrollTo(0, 200)");
   await page.locator(".recipe-card", { hasText: "和え物4（架空）" }).click();
   await expect(page.locator("#recipeDetail h2")).toHaveText("和え物4（架空）");
+  expect(await page.evaluate<number>("history.state.listScroll")).not.toBe(openedAt);
 
   await page.goBack();
   await expect(page.locator("#recipeDetail h2")).toHaveText("和え物5（架空）");
   await page.goBack();
   await expect(page).toHaveURL("/");
-  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(300);
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(openedAt);
 });
 
 test("カードをダブルクリックしても、押したレシピが開く", async ({ page, request, isMobile }) => {

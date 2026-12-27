@@ -12,4 +12,9 @@ describe("viewer recipe loading", () => {
     await expect(fetchRecipeIndex(fetcher)).resolves.toEqual(recipes);
     expect(fetcher).toHaveBeenCalledWith("data/recipes.json", { cache: "no-store" });
   });
+
+  it("reports a failed response instead of showing an empty list", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: false });
+    await expect(fetchRecipeIndex(fetcher)).rejects.toThrow("レシピ一覧を取得できませんでした");
+  });
 });
