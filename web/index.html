@@ -37,7 +37,11 @@
           </div>
           <div class="filter-group">
             <h2>主要材料</h2>
-            <div id="ingredientFilters" class="chips"></div>
+            <div id="ingredientOrganizer" class="ingredient-organizer" hidden>
+              <p id="organizeStatus" role="status"></p>
+              <button id="organizeButton" class="filter-toggle" type="button">食材名を整理する</button>
+            </div>
+            <div id="ingredientFilters" class="ingredient-filters"></div>
           </div>
         </div>
         <p id="resultCount" class="result-count"></p>
