@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createIngredientIndex } from "../../web/js/ingredients.js";
 import {
-  canonicalMainIngredient,
   displayAmount,
   escapeHtml,
   filterRecipes,
-  normalize,
   parseNumber,
   resolveSelection,
   safeHttpUrl,
@@ -36,15 +35,6 @@ const porkRecipe = {
 };
 
 describe("frontend recipe behavior", () => {
-  it("normalizes width, spaces and katakana", () => {
-    expect(normalize(" ナ ス ")).toBe("なす");
-  });
-
-  it("merges eggplant spelling variants", () => {
-    expect(canonicalMainIngredient("茄子")).toBe("なす");
-    expect(canonicalMainIngredient("ナス")).toBe("なす");
-  });
-
   it("parses fractions and mixed fractions", () => {
     expect(parseNumber("1/2")).toBe(0.5);
     expect(parseNumber("1と1/2")).toBe(1.5);
@@ -72,7 +62,7 @@ describe("frontend recipe behavior", () => {
   });
 
   it("filters by category and main ingredient", () => {
-    const results = filterRecipes([porkRecipe, eggRecipe], { category: "主菜", mainIngredient: "豚肉" });
+    const results = filterRecipes([porkRecipe, eggRecipe], { category: "主菜", mainIngredients: ["豚肉"] }, createIngredientIndex([porkRecipe, eggRecipe]));
     expect(results.map((recipe: { id: string }) => recipe.id)).toEqual(["pork"]);
   });
 

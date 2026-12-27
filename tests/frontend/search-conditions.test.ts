@@ -12,17 +12,16 @@ function memoryStorage(initial: string | null = null) {
 describe("search conditions", () => {
   it("restores the saved conditions without saving anything else", () => {
     const storage = memoryStorage();
-    const conditions = { query: "うどん", category: "麺", mainIngredient: "豚肉" };
+    const conditions = { query: "うどん", category: "麺", mainIngredients: ["豚肉", "なす"] };
     const state = { ...conditions, recipes: [{ title: "非公開" }] };
     saveConditions(storage, state);
     expect(loadConditions(storage)).toEqual(conditions);
     expect(storage().getItem()).not.toContain("非公開");
   });
 
-  it("keeps the main ingredient in a list so that several can be stored later", () => {
-    const storage = memoryStorage();
-    saveConditions(storage, { query: "", category: "", mainIngredient: "豚肉" });
-    expect(JSON.parse(storage().getItem()!)).toEqual({ query: "", category: "", mainIngredients: ["豚肉"] });
+  it("reads conditions saved before several ingredients could be chosen, and ignores broken items", () => {
+    expect(loadConditions(memoryStorage('{"query":"","category":"","mainIngredients":["豚肉"]}')).mainIngredients).toEqual(["豚肉"]);
+    expect(loadConditions(memoryStorage('{"mainIngredients":["豚肉",1,"","豚肉"]}')).mainIngredients).toEqual(["豚肉"]);
   });
 
   it.each([null, "broken", "null", "[]", '{"query":1,"category":{},"mainIngredients":"豚肉"}'])("starts without conditions when the saved value is %s", (saved) => {
@@ -36,10 +35,10 @@ describe("search conditions", () => {
   });
 
   it("removes only the options that no recipe has", () => {
-    const conditions = { query: "うどん", category: "麺", mainIngredient: "豚肉" };
-    expect(dropMissingOptions(conditions, { categories: ["麺"], mainIngredients: ["鶏肉"] }))
-      .toEqual({ query: "うどん", category: "麺", mainIngredient: "" });
-    expect(dropMissingOptions(conditions, { categories: [], mainIngredients: ["豚肉"] }))
-      .toEqual({ query: "うどん", category: "", mainIngredient: "豚肉" });
+    const conditions = { query: "うどん", category: "麺", mainIngredients: ["豚肉", "なす"] };
+    expect(dropMissingOptions(conditions, { categories: ["麺"], mainIngredients: ["なす"] }))
+      .toEqual({ query: "うどん", category: "麺", mainIngredients: ["なす"] });
+    expect(dropMissingOptions(conditions, { categories: [], mainIngredients: ["豚肉", "なす"] }))
+      .toEqual({ query: "うどん", category: "", mainIngredients: ["豚肉", "なす"] });
   });
 });

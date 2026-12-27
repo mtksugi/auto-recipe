@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requireAuthenticatedUser } from "./auth";
 import { deleteUserRecipe, listUserRecipes, saveUserRecipe } from "./coordinator";
-import { organizeRecipeIngredients } from "./ingredients";
+import { organizeNextIngredients, organizeRecipeIngredients, readIngredientList } from "./ingredients";
 import { normalizeRecipe } from "./openai";
 import type { NormalizePayload } from "./openai";
 import type { Env, Recipe } from "./types";
@@ -27,7 +27,7 @@ app.post("/api/save", async (context) => {
   const payload = await context.req.json<{ recipe?: Recipe }>();
   if (!payload.recipe) throw new Error("レシピが必要です");
   const recipes = await saveUserRecipe(context.env, user.id, payload.recipe);
-  // 食材の整理は保存の成否と切り離す。失敗した食材は、そのレシピを次に保存したときに整理し直す。
+  // 食材の整理は保存の成否と切り離す。失敗した食材は、次に保存したときか、一覧の画面から整理し直す。
   context.executionCtx.waitUntil(
     organizeRecipeIngredients(context.env, user.id, payload.recipe)
       .catch((error: unknown) => console.error("食材を整理できませんでした", error)),
@@ -40,6 +40,16 @@ app.delete("/api/recipes/:id", async (context) => {
   const recipeId = context.req.param("id");
   const recipes = await deleteUserRecipe(context.env, user.id, recipeId);
   return context.json({ deleted: recipeId, viewer_count: recipes.length });
+});
+
+app.get("/api/ingredients", async (context) => {
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
+  return context.json(await readIngredientList(context.env, user.id));
+});
+
+app.post("/api/ingredients/organize", async (context) => {
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
+  return context.json(await organizeNextIngredients(context.env, user.id));
 });
 
 app.get("/data/recipes.json", async (context) => {
