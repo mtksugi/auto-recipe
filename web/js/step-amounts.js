@@ -10,10 +10,10 @@ const WRITTEN = new RegExp(`(?:大さじ|小さじ|カップ)\\s*約?${RANGE}|${
 const NUMBER_BEFORE = new RegExp(`[${DIGIT}](?:[.．,，/／と]|\\s)*$|(?:[〜～~]|から|ないし)\\s*$|[${DIGIT}]\\s*[-−–]\\s*$`);
 const NUMBER_AFTER = new RegExp(`^(?:[${DIGIT}〜～~]|半(?!分)|と半分|(?:から|ないし)[${DIGIT}]|(?:[.．,，/／と\\-−–]|\\s)+[${DIGIT}])`);
 // 1つあたりの量と、器具の大きさは人数で変わらない。
-const PER_ITEM = new RegExp(`(?:^|[^${DIGIT}])[1１一](?:個|枚|本|切れ|人[分前]?)(あたり|当たり|につき)?(?:を|が|は)?約?\\s*$`);
+const PER_ITEM = new RegExp(`(?:^|[^${DIGIT}])[1１一](?:個|枚|本|切れ|(人[分前]?))(あたり|当たり|につき)?(?:を|が|は)?約?\\s*$`);
 const PER_ITEM_AFTER = /^\s*(?:くらい|ぐらい|ほど|程度|位)?(?:ずつ|に)/;
 // 「しょうゆとみりんを大さじ1ずつ加える」のように加える動作が続く「ずつ」は、材料ごとの量なので人数で変わる。ほかは1つあたりの量とみなす。
-const FIXED_AFTER = /^\s*(?:(?:くらい|ぐらい|ほど|程度|位)?ずつ(?!、?\s*(?:加え|入れ|混ぜ|合わせ|ふる|ふり|振|かけ))|の(?:鍋|フライパン|ボウル|容器|型|計量))/;
+const FIXED_AFTER = /^\s*(?:(?:くらい|ぐらい|ほど|程度|位)?ずつ(?!、?\s*(?:加え|入れ|混ぜ|合わせ|ふる|ふり|振|かけ|足|(?:鍋|ボウル|フライパン)に))|の(?:鍋|フライパン|ボウル|容器|型|計量))/;
 const FIXED_UNIT = /^\s*(?:分|秒|時間|日|晩|週|[かヶカケヵ箇]月|年|度|°|cm|mm|m$|センチ|ミリ(?!リットル)|等分|%|人|倍|回|w|ワット|番|段)/i;
 
 function escapeRegExp(value) {
@@ -45,7 +45,7 @@ function scaledText(text, factor) {
 /** 「1個30gずつ」のような1つあたりの量や「2Lの鍋」のような器具の大きさは、人数で変わらない。 */
 function isFixedAmount(before, after) {
   const perItem = before.match(PER_ITEM);
-  return FIXED_AFTER.test(after) || Boolean(perItem && (perItem[1] || /人[分前]?約?\s*$/.test(before) || PER_ITEM_AFTER.test(after)));
+  return FIXED_AFTER.test(after) || Boolean(perItem && (perItem[1] || perItem[2] || PER_ITEM_AFTER.test(after)));
 }
 
 function canScale(mark, text) {

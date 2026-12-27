@@ -134,6 +134,7 @@ describe("step amounts", () => {
 
   it.each([
     ["しょうゆと水を大さじ1ずつ加える", "大さじ1", "しょうゆと水を大さじ2ずつ加える"],
+    ["水としょうゆを大さじ1ずつ鍋に入れる", "大さじ1", "水としょうゆを大さじ2ずつ鍋に入れる"],
     ["水2個半分に切る", "2個", "水4個半分に切る"],
   ])("scales %s", (text, word, expected) => {
     expect(shown(text, [mark(text, word, ["water"], "written")], 4)).toBe(expected);
