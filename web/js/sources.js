@@ -42,15 +42,16 @@ export function recipeSource(recipe) {
 }
 
 /**
- * 保存済みのYouTubeの引用元の名前のうち、チャンネル名に含まれる最も長いもの。1文字の名前は偶然含まれやすいため使わない。
+ * 保存済みのYouTubeの引用元の名前のうち、チャンネル名に含まれる最も長いもの。
+ * 1文字の名前とサービス名は、別のチャンネルにも含まれやすいため使わない。
  * @returns {string | null}
  */
 export function savedChannelName(channel, recipes) {
   const target = normalize(channel);
   return recipes.map(recipeSource)
-    .filter(({ host, named, name }) => host === YOUTUBE && named && name !== "YouTube")
+    .filter(({ host, named }) => host === YOUTUBE && named)
     .map(({ name }) => ({ name, text: normalize(name) }))
-    .filter(({ text }) => text.length > 1 && target.includes(text))
+    .filter(({ text }) => text.length > 1 && text !== "youtube" && target.includes(text))
     .sort((a, b) => b.text.length - a.text.length)[0]?.name ?? null;
 }
 

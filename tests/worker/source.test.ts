@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import app from "../../worker/index";
 import { normalizeRecipe } from "../../worker/openai";
 import { shortSourceName } from "../../worker/source";
 import type { Env, Recipe } from "../../worker/types";
-import { recipe } from "./fixtures";
+import { environment, MemoryBucket, recipe } from "./fixtures";
 
 const env = { OPENAI_MODEL: "test-model", OPENAI_API_KEY: "test-key" } as Env;
 
@@ -93,9 +94,27 @@ describe("取り込んだレシピの引用元", () => {
     expect(source.site).toBe(expected);
   });
 
-  it("サービス名だけの引用元には、名前をそろえない", async () => {
+  it("名前に続く説明にある、別の人の名前は使わない", async () => {
+    stubFetch({ site: null }, async () => Response.json({ author_name: "花子｜料理人タロウの弟子" }));
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(video, "料理人タロウ")]);
+    expect(source.site).toBe("花子");
+  });
+
+  it.each([["owner", "見本"], ["other", "見本チャンネル"]])("本人の保存済みの名前だけを使う: %s", async (userId, expected) => {
+    const bucket = new MemoryBucket();
+    bucket.values.set("users/dev%3Aowner/data/recipes.json", JSON.stringify([saved(video, "見本")]));
+    bucket.values.set("users/dev%3Aother/data/recipes.json", "[]");
+    stubFetch({ site: null }, channel);
+    const response = await app.request("/api/normalize", {
+      method: "POST",
+      body: JSON.stringify({ url: "https://youtu.be/sample" }),
+    }, environment(bucket, { DEV_USER_ID: userId }));
+    expect((await response.json<{ recipe: Recipe }>()).recipe.source.site).toBe(expected);
+  });
+
+  it.each(["YouTube", "Youtube"])("サービス名だけの引用元には、名前をそろえない: %s", async (service) => {
     stubFetch({ site: null }, async () => Response.json({ author_name: "見本 YouTube" }));
-    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(video, "YouTube")]);
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(video, service)]);
     expect(source.site).toBe("見本 YouTube");
   });
 

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import app, { UserRecipeCoordinator } from "../../worker/index";
+import app from "../../worker/index";
 import { mergeIngredientEntries, readIngredientEntries } from "../../worker/ingredient-storage";
 import { acceptedEntries, recipeSpellings } from "../../worker/ingredients";
 import type { Env, IngredientEntry, Recipe } from "../../worker/types";
-import { MemoryBucket, recipe } from "./fixtures";
+import { environment, MemoryBucket, recipe } from "./fixtures";
 
 const LIST_KEY = "users/dev%3Aowner/data/ingredients.json";
 const carrot: IngredientEntry = { spelling: "人参", name: "にんじん", filter_name: "にんじん", group: "野菜・きのこ" };
@@ -16,27 +16,6 @@ function recipeWith(...names: string[]): Recipe {
       id: `i${index}`, name, reading: "", aliases: [], amount: null, unit: null, scalable: false, section: null,
     })),
   };
-}
-
-function environment(bucket: MemoryBucket, overrides: Partial<Env> = {}): Env {
-  const coordinators = new Map<string, UserRecipeCoordinator>();
-  const env = {
-    RECIPES: bucket as unknown as R2Bucket,
-    ASSETS: { fetch: async () => Response.json([]) } as unknown as Fetcher,
-    OPENAI_API_KEY: "test-key",
-    OPENAI_MODEL: "test-model",
-    DEV_USER_ID: "owner",
-    ...overrides,
-  } as Env;
-  env.RECIPE_COORDINATOR = {
-    idFromName: (name: string) => name,
-    get: (id: string) => {
-      const coordinator = coordinators.get(id) ?? new UserRecipeCoordinator({} as DurableObjectState, env);
-      coordinators.set(id, coordinator);
-      return coordinator;
-    },
-  } as unknown as DurableObjectNamespace;
-  return env;
 }
 
 function request(env: Env, value: Recipe, background: Promise<unknown>[]): Promise<Response> {

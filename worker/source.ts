@@ -52,6 +52,8 @@ export async function withImportedSource(
     ? { ...recipe.source, type: "url" as const, url: new URL(imported.url).toString(), filename: null }
     : { ...recipe.source, filename: imported.filename?.trim() || null };
   const channel = source.url && isYouTubeUrl(source.url) ? await fetchYouTubeChannel(source.url) : null;
-  const saved = channel ? await savedName(channel, savedRecipes) : null;
-  return { ...recipe, source: { ...source, site: saved ?? shortSourceName(channel ?? source.site) } };
+  // 名前に続く説明に別の人の名前があっても選ばないよう、短くした名前と比べる。
+  const name = shortSourceName(channel ?? source.site);
+  const saved = channel && name ? await savedName(name, savedRecipes) : null;
+  return { ...recipe, source: { ...source, site: saved ?? name } };
 }
