@@ -33,8 +33,13 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .filter-group { margin-top: 18px; }
 .filter-group h2 { margin: 0 0 9px; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+/* 選ぶと並びが変わり、押した位置に別の選択肢が来るため、ポインターを重ねた表示は選択中と別の色にする。
+   iPhoneでは押したあとも:hoverが残るため、マウスなどを使う端末だけに付ける。 */
+@media (hover: hover) {
+  .chip:hover, .recipe-card:hover { border-color: var(--muted); }
+}
 .chip { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; background: transparent; color: var(--muted); font-size: 13px; }
-.chip:hover, .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .chip-count { margin-left: 3px; opacity: .75; font-size: 11px; font-variant-numeric: tabular-nums; }
 .ingredient-filters .filter-group { margin-top: 12px; }
 .ingredient-filters h3 { margin: 0 0 7px; color: var(--ink); font-size: 12px; }
@@ -47,7 +52,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .result-count { margin: 16px 0 9px; color: var(--muted); font-size: 12px; }
 .recipe-list { display: grid; gap: 8px; }
 .recipe-card { width: 100%; padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; color: var(--ink); }
-.recipe-card:hover, .recipe-card.selected { border-color: var(--accent); box-shadow: 0 4px 16px rgba(72, 50, 34, .07); }
+.recipe-card.selected { border-color: var(--accent); box-shadow: 0 4px 16px rgba(72, 50, 34, .07); }
 .recipe-card h3 { margin: 0 0 7px; font-size: 15px; line-height: 1.45; }
 .card-meta { display: flex; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: 11px; }
 .card-meta span { padding: 3px 7px; border-radius: 999px; background: #f0ede5; }
