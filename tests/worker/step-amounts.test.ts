@@ -104,6 +104,60 @@ describe("turning the answer into marks", () => {
     expect(shown(marked(recipeWith(sauce, ...texts), mentions))).toEqual(expected);
   });
 
+  const listed: Array<[string, string, string]> = [["酒", "2", "大さじ"], ["塩", "少々", ""], ["人参", "2", "本"], ["水", "300", "ml"]];
+  const again = { role: "add_more" } as const;
+
+  it.each([
+    ["does not repeat an amount written next to the name", ["塩少々と人参（2本）を入れ、酒 大さじ半分を足す。"],
+      [mention(1, "塩"), mention(1, "人参"), mention(1, "酒")], ["塩少々と人参（2本）を入れ、酒 大さじ半分を足す。"]],
+    ["does not repeat an amount shared by several names", ["酒、塩各少々をふる。", "人参を各半量のせる。水と酒を各大さじ1加え、塩（分量外）をふる。"],
+      [mention(1, "酒"), mention(1, "塩"), mention(2, "人参"), mention(2, "酒", again), mention(2, "塩", again)],
+      ["酒、塩各少々をふる。", "人参を各半量のせる。水と酒を各大さじ1加え、塩（分量外）をふる。"]],
+    ["does not repeat an amount written after を", ["塩を少々ふる。", "塩を軽くふる。"], [mention(1, "塩"), mention(2, "塩", again)],
+      ["塩を少々ふる。", "塩（少々）を軽くふる。"]],
+    ["keeps the amount before a size or a manner", ["人参を1cm幅に切る。", "酒を少しずつ加える。"], [mention(1, "人参"), mention(2, "酒")],
+      ["人参（2本）を1cm幅に切る。", "酒（大さじ2）を少しずつ加える。"]],
+    ["does not count an excluded ingredient", ["酒以外を混ぜる。", "酒を加える。"], [mention(1, "酒"), mention(2, "酒", again)],
+      ["酒以外を混ぜる。", "酒（大さじ2）を加える。"]],
+    ["shows the full amount where all of it is trimmed", ["人参の皮をむく。", "人参を切る。", "残りの人参を加える。"],
+      [mention(1, "人参"), mention(2, "人参", { role: "again" }), mention(3, "人参", again)],
+      ["人参（2本）の皮をむく。", "人参を切る。", "残りの人参を加える。"]],
+    ["hides pieces that may be handled one by one", ["人参を並べる。", "人参を入れる。"], [mention(1, "人参"), mention(2, "人参", again)],
+      ["人参を並べる。", "人参を入れる。"]],
+    ["does not count water added only when needed", ["水を入れる。", "煮汁が足りなければ水を足す。"], [mention(1, "水"), mention(2, "水", again)],
+      ["水（300ml）を入れる。", "煮汁が足りなければ水を足す。"]],
+    ["adds nothing when a prepared sauce is named again", ["酒と塩を混ぜる。", "たれをかける。"],
+      [mention(1, "酒"), mention(1, "塩"), mention(2, "たれ", { ingredient_ids: ["酒", "塩", "水"], role: "again" })],
+      ["酒（大さじ2）と塩（少々）を混ぜる。", "たれをかける。"]],
+  ])("%s", (_case, texts, mentions, expected) => {
+    expect(shown(marked(recipeWith(listed, ...texts), mentions))).toEqual(expected);
+  });
+
+  it("adds nothing to a group whose amounts are listed in the same step", () => {
+    const value = recipeWith([["酒", "2", "大さじ"], ["水", "300", "ml"]], "Aを加える。Aは、水300mlと酒。");
+    expect(shown(marked(value, [mention(1, "A", { ingredient_ids: ["酒", "水"] })], [amount(1, "300ml", "水")]))).toEqual(["Aを加える。Aは、水300mlと酒。"]);
+  });
+
+  it("shows the full amount in a mixed sauce even when the same ingredient is added later", () => {
+    const value = recipeWith([["酒", "2", "大さじ"], ["塩", "1", "小さじ"]], "酒、塩を合わせる。", "酒を入れて炒める。");
+    value.ingredients = value.ingredients.map((item) => ({ ...item, section: "合わせ調味料" }));
+    expect(shown(marked(value, [mention(1, "酒"), mention(1, "塩"), mention(2, "酒", { role: "add_more" })])))
+      .toEqual(["酒（大さじ2）、塩（小さじ1）を合わせる。", "酒を入れて炒める。"]);
+  });
+
+  it("does not guess which of two lines an overlapping name means", () => {
+    const value = recipeWith([["塩", "1/2", "小さじ"], ["黒こしょう", "1/3", "小さじ"], ["塩こしょう", "1/3", "小さじ"]], "塩こしょうをする。", "塩こしょうをふる。");
+    const all = { ingredient_ids: ["塩", "黒こしょう", "塩こしょう"] };
+    for (const more of [{}, all]) {
+      expect(shown(marked(value, [mention(1, "塩こしょう", more), mention(2, "塩こしょう", { ...more, role: "add_more" })])))
+        .toEqual(["塩こしょうをする。", "塩こしょうをふる。"]);
+    }
+    const water = recipeWith([["さらす水", "1", "L"], ["煮る水", "200", "ml"]], "水にさらす。", "水で煮る。");
+    water.ingredients = water.ingredients.map((item) => ({ ...item, name: "水" }));
+    const both = { ingredient_ids: ["さらす水", "煮る水"] };
+    expect(shown(marked(water, [mention(1, "水", both), mention(2, "水", { ...both, role: "again" })]))).toEqual(["水にさらす。", "水で煮る。"]);
+  });
+
   it("treats 塩こしょう as the names of two ingredients", () => {
     const value = recipeWith([["塩", "1", "小さじ"], ["こしょう", "1", "小さじ"]], "塩、こしょうをふる。", "残りの塩こしょうをふる。");
     expect(shown(marked(value, [mention(1, "塩"), mention(1, "こしょう"), mention(2, "塩こしょう", { ingredient_ids: ["塩", "こしょう"], role: "add_more" })])))

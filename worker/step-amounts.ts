@@ -26,8 +26,8 @@ export interface StepAmountsAnswer {
 type Ingredient = Recipe["ingredients"][number];
 interface Located { step: number; start: number }
 type LocatedMention = Mention & Located;
-/** unlabeledは、使った回数には数えるが、分量を添えない箇所。 */
-type CountedMention = LocatedMention & { unlabeled: boolean };
+/** unlabeledは、使った回数には数えるが、分量を添えない箇所。wholeは、あとで分けて使っても、全量を扱うと分かる箇所。 */
+type CountedMention = LocatedMention & { unlabeled: boolean; whole: boolean };
 type WrittenAmount = Located & { text: string; id: string };
 
 // 「しょうゆを加え」「塩とこしょうをふり」のように、入れる動作が続くか。「加えた鍋」のような修飾は除く。
@@ -40,6 +40,23 @@ const REST_PREFIX = new RegExp(`^(?:${REST})`);
 
 // 「Aを混ぜ合わせる」のように、全量を用意するだけの動作が続くか。
 const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶(?!き入れ|き加え)|作)/;
+
+// 「塩少々」「ごま油 大さじ1」「塩、こしょう各少々」のように、すぐあとに分量が書かれているか。
+const AMOUNT_WORD = "少々|少し|少量|適量|適宜|軽く|多め|たっぷり|お?好みで|[ひふ一二][とた]?つまみ";
+const WRITTEN_NEXT = new RegExp(
+  `^(?:[、・と][^、・。（]{1,12}){0,3}各(?:半量|${AMOUNT_WORD}|大さじ|小さじ|\\d)`
+  + `|^を?各(?:半量|${AMOUNT_WORD}|大さじ|小さじ|\\d)`
+  + "|^（分量外|^を(?:少々|少し(?!ず)|少量|適量|適宜)"
+  + `|^[\\s（(]*(?:約|正味|大|中|小(?!さじ))?(?:${AMOUNT_WORD}|(?:大さじ|小さじ|カップ)\\s*半|(?:大さじ|小さじ|カップ)?\\s*[\\d０-９¼-¾⅐-⅞](?!\\d*\\s*(?:cm|mm|センチ|ミリ|等分|分(?!の)|秒|時間|度|℃|W)))`
+  + "|^の[^。、]{0,20}(?:各|大さじ|小さじ)[^。、]*[\\d０-９]",
+);
+// 「ごま油以外の調味料」や「水が残っていないか」は、その材料を使う箇所ではない。
+const NOT_USED = /^(?:以外|を除|分?が残)/;
+
+// 「皮をむく」「水で戻す」のように、材料の全部に下ごしらえをする動作が続くか。
+const TRIMMED = /^(?:[、・と][^、・。をは]{1,12}){0,4}[をはの][^。、]{0,12}(?:切[らりるっ]|刻[まみむん]|む[きくい]|皮|洗|戻[しす]|もど[しす]|筋|おろ[しす]|茹で|ゆで|千切り|薄切り|みじん切り|水気|取り除|解凍|室温|常温)/;
+// さじや重さで量る材料は、下ごしらえのほかで分けて使うことがある。「4本」「10枚」は、1つずつ扱う手順と見分けられない。
+const MEASURED = /大さじ|小さじ|カップ|(?:ml|cc|kg|[gＬLl])(?:$|[^a-z])|グラム|リットル/i;
 
 function locate(text: string, part: string, occurrence: number): number {
   let start = -1;
@@ -120,6 +137,28 @@ function hideUnclearAmounts(
   }
 }
 
+/** 添えようとする分量が、その手順の文にもう書かれているか。 */
+function alreadyTold(
+  mention: LocatedMention,
+  kept: string[],
+  after: string,
+  ingredients: Map<string, Ingredient>,
+  written: WrittenAmount[],
+): boolean {
+  // 「材料Aを加える。材料Aは、水300ml…」のように、同じ手順に内訳が書かれている。
+  if (mention.ingredient_ids.length > 1 && written.some(({ id, step }) => step === mention.step && mention.ingredient_ids.includes(id))) return true;
+  // 「塩を軽くふる」に「（軽く）」を重ねない。
+  const amounts = kept.map((id) => ingredients.get(id)!.amount ?? "");
+  return WRITTEN_NEXT.test(after) || amounts.some((amount) => /^\D/.test(amount) && after.startsWith(`を${amount}`));
+}
+
+/** 「水」が2つ載っていて、さらす水と煮る水のように何度も出てくるときは、どちらの分量か分からない。 */
+function sharesName(mention: LocatedMention, bare: string, ingredients: Map<string, Ingredient>, mentions: LocatedMention[]): boolean {
+  const names = mention.ingredient_ids.map((id) => ingredients.get(id)!.name);
+  return (names.includes(bare) || new Set(names).size < names.length)
+    && mentions.some((other) => other !== mention && other.phrase === mention.phrase);
+}
+
 /** 材料を初めて使う箇所と、取っておいた分を足す箇所だけを残し、もう一度指すだけの箇所を除く。 */
 function countedMentions(
   ingredients: Map<string, Ingredient>,
@@ -136,7 +175,9 @@ function countedMentions(
     const lead = text.slice(0, mention.start) + restWord;
     const single = mention.ingredient_ids.length === 1;
     const saysRest = REST_BEFORE.test(lead);
-    const added = ADDED.test(text.slice(mention.start + mention.phrase.length));
+    const after = text.slice(mention.start + mention.phrase.length);
+    if (NOT_USED.test(after)) continue;
+    const added = ADDED.test(after);
     const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
     const previousStep = (id: string) => Math.max(
       lastStep.get(id) ?? 0, ...amountsOf(id).filter(({ step }) => step < mention.step).map(({ step }) => step));
@@ -145,12 +186,16 @@ function countedMentions(
     const usedAll = mention.ingredient_ids.every((id) => previousStep(id) > 0);
     const rest = saysRest && usedAll && (single || named);
     if (saysRest && usedAll && !rest) hideUnclearAmounts(mention, bare, texts, mentions, counted);
+    // 用意しておいた「タレ」をもう一度指すだけなら、数えもれた材料があっても、その1つだけを使うわけではない。
+    if (!single && mention.role === "again" && mention.ingredient_ids.some((id) => previousStep(id) > 0)) continue;
     const kept = mention.ingredient_ids.filter((id) => {
       const item = ingredients.get(id)!;
       const amounts = amountsOf(id);
       const previous = previousStep(id);
       if (amounts.some(({ step }) => step === mention.step) && (!single || mention.role !== "add_more")) return false;
       if (previous === 0) return true;
+      // 「水分が足りなければ水を足す」は、その場の加減で、取り分けた分ではない。
+      if (/足り(?:な|ず)[^。]*$/.test(text.slice(0, mention.start))) return false;
       // 「残りの卵液」は、混ぜたものの残りで、卵を取り分けたわけではない。
       const mixture = bare !== item.name && bare.startsWith(item.name) && /[液汁地種]$/.test(bare);
       if (!single) return rest;
@@ -160,14 +205,46 @@ function countedMentions(
     });
     if (!kept.length) continue;
     for (const id of kept) lastStep.set(id, mention.step);
-    counted.push({ ...mention, ingredient_ids: kept, unlabeled: rest });
+    const unlabeled = rest || alreadyTold(mention, kept, after, ingredients, written) || (!single && sharesName(mention, bare, ingredients, mentions));
+    counted.push({ ...mention, ingredient_ids: kept, unlabeled, whole: false });
   }
+  settleDivided(ingredients, texts, counted, written);
   return counted;
 }
 
-function useOf(mention: LocatedMention, id: string, uses: Map<string, Located[]>): "all" | "part" | "rest" {
+/**
+ * 2回以上使うように見える材料は、最初に全部を下ごしらえしたか、合わせ調味料に全量を入れたと分かれば、最初に全量を示す。
+ * 分けて使うと言い切れなければ、誤った量を示さないよう、どの箇所にも添えない。
+ */
+function settleDivided(
+  ingredients: Map<string, Ingredient>,
+  texts: Map<number, string>,
+  counted: CountedMention[],
+  written: WrittenAmount[],
+): void {
+  const known = new Set([...counted.flatMap((mention) => mention.ingredient_ids), ...written.map(({ id }) => id)]);
+  for (const [id, item] of ingredients) {
+    const uses = counted.filter((mention) => mention.ingredient_ids.includes(id));
+    const [first, ...later] = uses;
+    if (!first || first.share || uses.length + written.filter((amount) => amount.id === id).length < 2) continue;
+    // 「少々」や「適量」は、分けて使っても言い方が変わらない。
+    if (!/\d/.test(item.amount ?? "")) continue;
+    const text = texts.get(first.step) ?? "";
+    const after = text.slice(first.start + first.phrase.length);
+    const together = first.ingredient_ids.length > 1 || /^[^。]*(?:混ぜ|合わせ)/.test(after);
+    const saidRest = later.some((mention) => mention.unlabeled || REST_PREFIX.test(mention.phrase));
+    // 「塩こしょう」が、別に載っている「塩」と「こしょう」を指すのか、材料の「塩こしょう」を指すのか分からない。
+    const overlaps = [...ingredients.values()].some((other) => !known.has(other.id) && other.name !== item.name && item.name.includes(other.name));
+    if (TRIMMED.test(after) || (item.section && together && !saidRest)) first.whole = true;
+    else if (!overlaps && MEASURED.test(`${item.unit ?? ""}${item.amount ?? ""}`.replace(/[（(].*/, ""))) continue;
+    else first.unlabeled = true;
+    for (const mention of later) if (mention.ingredient_ids.length === 1) mention.unlabeled = true;
+  }
+}
+
+function useOf(mention: CountedMention, id: string, uses: Map<string, Located[]>): "all" | "part" | "rest" {
   const all = uses.get(id)!;
-  if (all.length === 1 || mention.share) return "all";
+  if (all.length === 1 || mention.share || mention.whole) return "all";
   const last = all.at(-1)!;
   return last.step === mention.step && last.start === mention.start ? "rest" : "part";
 }
