@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, saveRecipe, test } from "./fixtures";
-import { gingerPork, importedRecipe, storedRecipes } from "./recipes";
+import { gingerPork, importedRecipe, markedStew, storedRecipes } from "./recipes";
 
 // 一覧が画面より長くないと、画面を移動しなくても詳細や一覧の先頭が見えてしまう。
 async function fillLongList(request: APIRequestContext): Promise<void> {
@@ -83,6 +83,24 @@ test("人数を変えると分量が変わり、標準に戻せる", async ({ pa
 
   await page.getByRole("button", { name: "標準に戻す" }).click();
   await expect(amounts).toHaveText(["200g", "1個", "少々"]);
+});
+
+test("手順に材料欄の分量を添え、人数に合わせて変える", async ({ page, request }) => {
+  await saveRecipe(request, markedStew);
+  await page.goto(`/?recipe=${markedStew.id}`);
+  const steps = page.locator(".step-text");
+  await expect(steps).toHaveText(["水（200ml）を加えて沸騰させる。", "しょうゆ大さじ3とゆで汁50mlを加え、10分煮る。"]);
+  await expect(page.locator("#fixedAmounts")).toBeHidden();
+
+  await page.getByRole("spinbutton", { name: "人数" }).fill("4");
+  await page.getByRole("spinbutton", { name: "人数" }).press("Tab");
+  await expect(steps).toHaveText(["水（400ml）を加えて沸騰させる。", "しょうゆ大さじ6とゆで汁50mlを加え、10分煮る。"]);
+  await expect(steps.locator("strong")).toHaveText(["（400ml）", "大さじ6"]);
+  await expect(page.locator("#fixedAmounts")).toHaveText("手順2の「50ml」は、元の2人分のままです。");
+
+  await page.getByRole("button", { name: "標準に戻す" }).click();
+  await expect(steps.first()).toHaveText("水（200ml）を加えて沸騰させる。");
+  await expect(page.locator("#fixedAmounts")).toBeHidden();
 });
 
 test("一覧から開いて戻ると、検索条件と表示位置が残る", async ({ page, request }) => {

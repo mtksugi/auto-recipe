@@ -74,6 +74,9 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .ingredient-amount { color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .step-list { display: grid; gap: 13px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .step-list li { display: grid; grid-template-columns: 29px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 15px; line-height: 1.7; }
+.step-text strong { color: var(--green); }
+.fixed-amounts { margin: 0 0 14px; padding: 10px 12px; border-left: 3px solid #d4973c; background: #fff7e9; color: #775522; font-size: 13px; line-height: 1.6; }
+.fixed-amounts:empty { display: none; }
 .step-number { display: grid; width: 27px; height: 27px; place-items: center; border-radius: 50%; background: var(--green); color: white; font-size: 12px; font-weight: 700; }
 .notes { display: grid; gap: 7px; margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
