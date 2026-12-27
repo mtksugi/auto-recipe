@@ -33,7 +33,8 @@ type WrittenAmount = Located & { text: string; id: string };
 // 「しょうゆを加え」「塩とこしょうをふり」のように、入れる動作が続くか。「加えた鍋」のような修飾は除く。
 const ADDED = /^(?:[、と][^。、]{1,12})*を[^。、]{0,8}(?:加え(?!た)|入れ(?!た)|かけ(?!た)|ふる|ふり|振り|回し|たら|熱し|ひき|ひく|溶き入れ|からめ)/;
 
-const REST = "残りの?|残った|残した|残しておいた|取っておいた|とっておいた|取り分けた|取り分けておいた";
+// 「フライパンに残った油」や「器に取り分けた豆腐」は、使ったものを指すことがあるため含めない。
+const REST = "残りの?|残しておいた|取っておいた|とっておいた|取り分けておいた";
 const REST_BEFORE = new RegExp(`(?:${REST})$`);
 const REST_PREFIX = new RegExp(`^(?:${REST})`);
 
@@ -114,7 +115,7 @@ function hideUnclearAmounts(
   for (const before of counted.filter(sameGroup)) {
     const text = texts.get(before.step) ?? "";
     // 「ひき肉にAを混ぜ」は、ほかの材料に加えるだけなので、全量とは限らない。
-    const intoOther = /(?<!ボウル|ボール|容器|器)[にへ]$/.test(text.slice(0, before.start));
+    const intoOther = /[にへ]$/.test(text.slice(0, before.start)) && !/(?:^|[。、])(?:ボウル|ボール|容器|器)に$/.test(text.slice(0, before.start));
     before.unlabeled ||= intoOther || !PREPARED.test(text.slice(before.start + before.phrase.length));
   }
 }
