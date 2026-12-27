@@ -14,6 +14,7 @@ import { ScreenWakeLock } from "./wake-lock.js";
 
 const state = {
   recipes: [],
+  loaded: false,
   ...emptyConditions(),
   selectedId: "",
   viewedId: "",
@@ -256,8 +257,8 @@ async function init() {
   $("#searchInput").value = state.query;
   try {
     state.recipes = await fetchRecipeIndex(fetch);
-    // 読み込みを待つ間に入力された検索語も反映する。
-    Object.assign(state, dropMissingOptions({ ...state, query: $("#searchInput").value }, filterOptions()));
+    state.loaded = true;
+    Object.assign(state, dropMissingOptions(state, filterOptions()));
     saveConditions(browserStorage, state);
     const savedNotice = takeSavedNotice();
     if (savedNotice) {
@@ -273,10 +274,14 @@ async function init() {
     $("#filterToggle").addEventListener("click", () => setFiltersOpen($("#filterPanel").hidden));
     state.listScroll = history.state?.listScroll ?? null;
     const requestedId = recipeIdFromLocation(window.location);
-    if (requestedId && selectRecipe(requestedId)) return;
-    if (requestedId) history.replaceState({}, "", recipeUrl(window.location, ""));
-    render();
-    window.scrollTo(0, state.listScroll ?? 0);
+    if (!requestedId || !selectRecipe(requestedId)) {
+      if (requestedId) history.replaceState({}, "", recipeUrl(window.location, ""));
+      render();
+      window.scrollTo(0, state.listScroll ?? 0);
+    }
+    // 読み込みを待つ間に入力された検索語は、利用者が条件を変えたものとして扱う。
+    const typedQuery = $("#searchInput").value;
+    if (typedQuery !== state.query) changeConditions({ query: typedQuery });
   } catch (error) {
     document.body.classList.add("load-failed");
     $("#recipeDetail").innerHTML = `<div class="empty-detail"><h2>レシピを読み込めませんでした</h2><p>HTTPサーバー経由で web/ を開いてください。</p></div>`;
@@ -285,13 +290,20 @@ async function init() {
 }
 
 window.addEventListener("popstate", () => {
+  // 読み込みが終わるまではレシピの有無が分からない。終わったときに、その時点のURLを表示する。
+  if (!state.loaded) return;
   const recipeId = recipeIdFromLocation(window.location);
   if (!recipeId) {
     showList();
     return;
   }
   // 別のレシピから戻ったときは、そのレシピを開いた時点の一覧の位置に合わせる。
-  state.listScroll = state.selectedId ? history.state?.listScroll ?? null : window.scrollY;
+  // 一覧から進んだときは、今の一覧の位置をそのレシピの履歴にも残す。
+  if (state.selectedId) state.listScroll = history.state?.listScroll ?? null;
+  else {
+    state.listScroll = window.scrollY;
+    history.replaceState({ ...history.state, listScroll: state.listScroll }, "");
+  }
   if (!selectRecipe(recipeId)) {
     history.replaceState({}, "", recipeUrl(window.location, ""));
     showList();
@@ -301,7 +313,7 @@ window.addEventListener("popstate", () => {
 // ページを読み直すと覚えた位置が消えるため、一覧の履歴に残しておく。
 // 再読み込みでは、ページを離れるときの保存が残らない。そのため、スクロールが止まったときにも保存する。
 function rememberListScroll() {
-  if (state.recipes.length && !state.selectedId) history.replaceState({ ...history.state, listScroll: window.scrollY }, "");
+  if (state.loaded && !state.selectedId) history.replaceState({ ...history.state, listScroll: window.scrollY }, "");
 }
 let scrollTimer;
 window.addEventListener("scroll", () => {

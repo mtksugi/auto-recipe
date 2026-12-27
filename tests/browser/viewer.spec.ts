@@ -152,6 +152,7 @@ test("残った検索条件に合わないレシピも、URLから開ける", as
 test("検索条件を変えて対象外になったレシピは閉じる", async ({ page, isMobile }) => {
   test.skip(isMobile, "スマートフォンでは、詳細の表示中に検索条件を変えられない");
   await page.goto(`/?recipe=${gingerPork.id}`);
+  await expect(page.locator("#recipeDetail h2")).toHaveText(gingerPork.title);
   await page.getByRole("searchbox").fill("なす");
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "レシピを選んでください" })).toBeVisible();
@@ -299,6 +300,35 @@ test("一覧へ戻ると、画面を消さない設定を解除する", async ({
   await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
   await card.click();
   await expect(page.getByRole("button", { name: "画面を消さない", exact: true })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("読み込みを待つ間の入力と、戻る・進むも反映する", async ({ page }) => {
+  let finishLoading = () => {};
+  async function delayIndex(): Promise<void> {
+    const waiting = new Promise<void>((resolve) => { finishLoading = resolve; });
+    await page.unrouteAll();
+    await page.route("**/data/recipes.json", async (route) => {
+      await waiting;
+      await route.fulfill({ json: storedRecipes });
+    });
+  }
+
+  await delayIndex();
+  await page.goto(`/?recipe=${gingerPork.id}`);
+  await page.getByRole("searchbox").fill("なす");
+  finishLoading();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("#resultCount")).toHaveText("1件のレシピ");
+
+  await page.locator(".recipe-card").click();
+  await expect(page).toHaveURL("/?recipe=sample-eggplant");
+  await delayIndex();
+  await page.reload();
+  await page.goBack();
+  await page.goForward();
+  finishLoading();
+  await expect(page).toHaveURL("/?recipe=sample-eggplant");
+  await expect(page.locator("#recipeDetail h2")).toHaveText("なすの焼きびたし（架空）");
 });
 
 test("レシピからなくなった絞り込みは外して復元する", async ({ page }) => {
