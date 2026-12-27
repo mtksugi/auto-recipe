@@ -3,7 +3,7 @@
 ## 方針
 
 - GitHub Repositoryをコードの正本とする
-- Pull Requestでは型チェックとテストだけを行う
+- Pull Requestでは検証だけを行い、デプロイしない
 - mainへのpushでは、テスト成功後にCloudflareへデプロイする
 - 最初は無料の`workers.dev` URLを利用する
 - 独自ドメインは必要になってから追加する
@@ -81,13 +81,19 @@ API TokenそのものをGitへ保存しない。
 
 `.github/workflows/ci.yml`が次を行う。
 
-- Pull Request: install → typecheck → test
-- mainへのpush: install → typecheck → test → `wrangler deploy`
+- Pull Request: `pnpm check:ci`、デプロイの予行、依存関係の検査
+- mainへのpush: `pnpm check:ci`、デプロイの予行、`wrangler deploy`
 - 手動実行: 同じ検証後にデプロイ
 
 デプロイの二重実行を避けるため、同時に動かす本番デプロイは1つに制限する。
 
-## 6. 独自ドメインへの移行
+## 6. 変更の戻し方
+
+本番で問題が見つかったら、原因の変更を取り消すPRを作り、CIの成功後に`main`へマージする。マージすると、取り消し後のコードが自動でデプロイされる。
+
+コードを戻しても、R2に保存済みのレシピは元に戻らない。取り消す前に、戻した先のコードが現在の保存データを読めるか確かめる。保存データの変更手順は[開発の進め方](../CONTRIBUTING.md)に従う。
+
+## 7. 独自ドメインへの移行
 
 日常利用を続ける段階で、Cloudflare管理下のサブドメインをWorkerへ割り当てる。AccessのAllow Policyはそのまま利用できる。
 
