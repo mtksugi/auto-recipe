@@ -22,7 +22,9 @@
         "name": "RECIPE_COORDINATOR",
         "class_name": "UserRecipeCoordinator"
       }
-    ]
+    ],
+    // 取り消しのデプロイ後に古い保存処理が動き続けないよう、待たずに新しいコードへ切り替える。
+    "code_update_strategy": { "mode": "immediate" }
   },
   "exports": {
     "UserRecipeCoordinator": {
