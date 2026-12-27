@@ -1,5 +1,6 @@
+import { addIngredientEntries, readIngredientEntries } from "./ingredient-storage";
 import { deleteRecipe, readRecipeIndex, saveRecipe } from "./storage";
-import type { Env, Recipe } from "./types";
+import type { Env, IngredientEntry, Recipe } from "./types";
 
 const USER_ID_HEADER = "x-auto-recipe-user-id";
 
@@ -36,6 +37,13 @@ export class UserRecipeCoordinator {
       const recipeId = decodeURIComponent(path.slice("/recipes/".length));
       const recipes = await deleteRecipe(this.env, userId, recipeId);
       return Response.json({ recipes });
+    }
+    if (request.method === "GET" && path === "/ingredients") {
+      return Response.json({ entries: await readIngredientEntries(this.env, userId) });
+    }
+    if (request.method === "POST" && path === "/ingredients") {
+      const payload = await request.json<{ entries: IngredientEntry[] }>();
+      return Response.json({ entries: await addIngredientEntries(this.env, userId, payload.entries) });
     }
     return new Response("Not found", { status: 404 });
   }
@@ -78,4 +86,21 @@ export async function deleteUserRecipe(env: Env, userId: string, recipeId: strin
   const payload = await response.json<{ recipes?: Recipe[]; error?: string }>();
   if (!response.ok || !payload.recipes) throw new Error(payload.error || `レシピを削除できませんでした (${response.status})`);
   return payload.recipes;
+}
+
+async function ingredientEntries(response: Response): Promise<IngredientEntry[]> {
+  if (!response.ok) throw new Error(`食材リストを処理できませんでした (${response.status})`);
+  return (await response.json<{ entries: IngredientEntry[] }>()).entries;
+}
+
+export async function listUserIngredients(env: Env, userId: string): Promise<IngredientEntry[]> {
+  return ingredientEntries(await coordinatorResponse(env, userId, "/ingredients"));
+}
+
+export async function addUserIngredients(env: Env, userId: string, entries: IngredientEntry[]): Promise<IngredientEntry[]> {
+  return ingredientEntries(await coordinatorResponse(env, userId, "/ingredients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entries }),
+  }));
 }
