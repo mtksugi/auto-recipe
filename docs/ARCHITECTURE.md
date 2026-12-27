@@ -43,6 +43,20 @@ OpenAI APIキーはWorker Secretだけに保存し、ブラウザ、Git、R2に�
 
 編集画面は、画面で扱わない項目も残したまま保存する。検証側は、どちらの定義にもない項目を拒否する。
 
+### 食材の整理
+
+レシピを保存すると、応答を返したあとで、そのレシピの材料名のうち未整理の表記だけをOpenAIで整理し、表記ごとに次の3つを食材リストへ加える。名前をそろえるため、整理済みの名前と区分の一覧も一緒に送る。出力の形は`schemas/ingredient-list.schema.json`、決め方は`prompts/ingredient_organizer.md`に置く。
+
+- `name`: 同じ食材の表記ゆれをそろえた名前。「人参」は「にんじん」
+- `filter_name`: 絞り込みのボタンにまとめる名前。「ペンネ」は「パスタ」
+- `group`: ボタンを並べる区分
+
+整理に失敗しても、レシピの保存は成功のままにする。未整理の表記は、そのレシピを次に保存したときに整理し直す。整理済みの表記は上書きしない。そのため、誤った整理結果や、同時に保存して分かれた名前は、自動では直らない。レシピの材料名は書き換えないため、食材リストを消しても、レシピを保存し直せば作り直せる。
+
+この仕組みの導入前に保存したレシピと、`tools/`から直接R2へ入れたレシピは、次に保存するまで整理されない。
+
+食材リストは、まだ画面からは使っていない。
+
 ### R2
 
 当面は単一ユーザー・JSON中心のため、データベースを導入せずR2を使用する。
@@ -51,11 +65,13 @@ OpenAI APIキーはWorker Secretだけに保存し、ブラウザ、Git、R2に�
 users/{access-sub}/data/recipes.json
 users/{access-sub}/recipes/{recipe-id}.json
 users/{access-sub}/history/{recipe-id}/{timestamp}.json
+users/{access-sub}/data/ingredients.json
 ```
 
 - `users/{access-sub}/data/recipes.json`: ユーザーごとの一覧・検索用レシピ
 - `users/{access-sub}/recipes/`: ユーザーごとの各レシピ最新版
 - `users/{access-sub}/history/`: ユーザーごとの保存時点スナップショット
+- `users/{access-sub}/data/ingredients.json`: ユーザーごとの食材リスト。どのレシピの材料かは持たず、レシピを削除しても残す
 
 `access-sub`はブラウザから受け取らず、WorkerがCloudflare Access JWTの署名、issuer、AUDを検証した後に`sub` claimから取得する。メールアドレスはR2キーに使わない。
 
@@ -88,6 +104,7 @@ URLまたはファイル
   → ユーザーが確認
   → Worker
   → R2へ確定保存
+  → 応答後に未整理の食材名をOpenAIで整理 → R2の食材リストへ追加
 ```
 
 ## セキュリティ

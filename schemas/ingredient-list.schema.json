@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IngredientList",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["spelling", "name", "filter_name", "group"],
+        "properties": {
+          "spelling": { "type": "string" },
+          "name": { "type": "string" },
+          "filter_name": { "type": "string" },
+          "group": {
+            "type": "string",
+            "enum": ["麺・ごはん・パン", "肉", "野菜・きのこ", "卵・豆腐・大豆", "魚介", "その他"]
+          }
+        }
+      }
+    }
+  }
+}

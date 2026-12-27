@@ -46,6 +46,18 @@ export interface Recipe {
   review_flags: string[];
 }
 
+/** 食材リストの1件。レシピに書かれた表記ごとに持つ。 */
+export interface IngredientEntry {
+  /** レシピに書かれた表記(例: 人参、ペンネ) */
+  spelling: string;
+  /** 同じ食材の表記をそろえた名前(例: にんじん、ペンネ) */
+  name: string;
+  /** 絞り込みのボタンにまとめる名前(例: にんじん、パスタ) */
+  filter_name: string;
+  /** 絞り込みのボタンを並べる区分(例: 野菜・きのこ) */
+  group: string;
+}
+
 export interface Env {
   ASSETS: Fetcher;
   RECIPES: R2Bucket;
