@@ -609,10 +609,10 @@ test("同じ料理名のレシピを、一覧の引用元で見分けられる",
   const cards = page.locator(".recipe-card").filter({ hasText: title });
   await expect(cards).toHaveCount(4);
   await expect(cards.locator(".card-source")).toHaveText(["見本サイト", "豆腐.txt（ファイル）", "見本".repeat(40)]);
-  // 長い名前でも、カードの幅は一覧からはみ出さない。
-  const listWidth = (await page.locator("#recipeList").boundingBox())!.width;
-  expect((await cards.nth(2).boundingBox())!.width).toBeLessThanOrEqual(listWidth);
-  expect(listWidth).toBeLessThanOrEqual((await page.locator("#filterToggle").locator("xpath=..").boundingBox())!.width + 1);
+  // 長い名前でも1行に収め、カードの幅は一覧からはみ出さない。
+  const [short, long] = [await cards.nth(0).boundingBox(), await cards.nth(2).boundingBox()];
+  expect(long!.height).toBe(short!.height);
+  expect(long!.width).toBeLessThanOrEqual((await page.locator("#recipeList").boundingBox())!.width);
 });
 
 test("主要材料を選んでも、選択肢の表示位置を動かさない", async ({ page }) => {

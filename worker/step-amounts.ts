@@ -1,0 +1,262 @@
+import stepAmountsPrompt from "../prompts/step_amounts.md";
+import stepAmountsSchema from "../schemas/step-amounts.schema.json";
+import { canScale, fixedAmounts, isFullAmount, unmarkedIngredients } from "../web/js/step-amounts.js";
+import { saveUserStepAmounts } from "./coordinator";
+import { requestOpenAIJson } from "./openai";
+import { validateSchema } from "./storage";
+import type { Env, Recipe, StepAmount } from "./types";
+
+// 取り込みと編集の画面を待たせすぎず、応答後の処理の上限の30秒にも収まるよう、見直しを含めてこの時間で諦める。
+const MARK_TIMEOUT_MS = 20_000;
+
+interface Mention {
+  step: number;
+  phrase: string;
+  occurrence: number;
+  role: "use" | "add_more" | "again";
+  ingredient_ids: string[];
+  share: string | null;
+}
+
+export interface StepAmountsAnswer {
+  mentions: Mention[];
+  amounts: Array<{ step: number; text: string; occurrence: number; ingredient_id: string }>;
+}
+
+type Ingredient = Recipe["ingredients"][number];
+interface Located { step: number; start: number }
+type LocatedMention = Mention & Located;
+/** unlabeledは、使った回数には数えるが、分量を添えない箇所。 */
+type CountedMention = LocatedMention & { unlabeled: boolean };
+type WrittenAmount = Located & { text: string; id: string };
+
+// 「しょうゆを加え」「塩とこしょうをふり」のように、入れる動作が続くか。「加えた鍋」のような修飾は除く。
+const ADDED = /^(?:[、と][^。、]{1,12})*を[^。、]{0,8}(?:加え(?!た)|入れ(?!た)|かけ(?!た)|ふる|ふり|振り|回し|たら|熱し|ひき|ひく|溶き入れ|からめ)/;
+
+// 「フライパンに残った油」や「皮を残したなす」は、使ったものを指すことがあるため除く。
+const REST = "残りの?|(?<![にを])(?:残った|残した|取り分けた)|残しておいた|取っておいた|とっておいた|取り分けておいた";
+const REST_BEFORE = new RegExp(`(?:${REST})$`);
+const REST_PREFIX = new RegExp(`^(?:${REST})`);
+
+// 「Aを混ぜ合わせる」のように、全量を用意するだけの動作が続くか。
+const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶(?!き入れ|き加え)|作)/;
+
+function locate(text: string, part: string, occurrence: number): number {
+  let start = -1;
+  if (!part) return start;
+  for (let count = 0; count < occurrence; count += 1) {
+    start = text.indexOf(part, start + 1);
+    if (start < 0) return start;
+  }
+  return start;
+}
+
+function inOrder(a: Located, b: Located): number {
+  return a.step - b.step || a.start - b.start;
+}
+
+/** 文中に実在し、人数で変わる分量として読めるものだけを受け取る。 */
+function acceptedWritten(recipe: Recipe, texts: Map<number, string>, answer: StepAmountsAnswer): WrittenAmount[] {
+  const accepted: WrittenAmount[] = [];
+  for (const item of answer.amounts) {
+    const text = texts.get(item.step) ?? "";
+    const start = locate(text, item.text, item.occurrence);
+    const overlaps = accepted.some((other) => other.step === item.step
+      && other.start < start + item.text.length && start < other.start + other.text.length);
+    const known = recipe.ingredients.some(({ id }) => id === item.ingredient_id);
+    if (start < 0 || overlaps || !known || !canScale({ start, text: item.text }, text)) continue;
+    accepted.push({ step: item.step, start, text: item.text, id: item.ingredient_id });
+  }
+  return accepted;
+}
+
+/** 文中に実在する材料の呼び名だけを受け取る。「浸水」の「水」や、手順番号だけの「1」は除く。 */
+function locatedMentions(recipe: Recipe, texts: Map<number, string>, answer: StepAmountsAnswer): LocatedMention[] {
+  const ids = new Set(recipe.ingredients.map(({ id }) => id));
+  const located: LocatedMention[] = [];
+  for (const mention of answer.mentions) {
+    const text = texts.get(mention.step) ?? "";
+    const start = locate(text, mention.phrase, mention.occurrence);
+    const partOfWord = /^[一-龥]$/.test(mention.phrase) && /[一-龥]/.test(text[start - 1] ?? "");
+    if (start < 0 || partOfWord || /^[\d①-⑳]+$/.test(mention.phrase)) continue;
+    if (located.some((other) => other.step === mention.step && other.start === start)) continue;
+    const ingredientIds = [...new Set(mention.ingredient_ids)].filter((id) => ids.has(id));
+    located.push({ ...mention, start, ingredient_ids: ingredientIds });
+  }
+  return located.sort(inOrder);
+}
+
+/** 「しょうゆと酒」のように、材料の名前を並べただけの語か。「水溶き片栗粉」や「みそマヨネーズ」は、混ぜたものを指す。 */
+function listsNames(phrase: string, names: string[]): boolean {
+  if (!names.every((name) => phrase.includes(name))) return false;
+  const others = [...names].sort((a, b) => b.length - a.length).reduce((text, name) => text.replace(name, ""), phrase);
+  return /^[とや、・\s]+$/.test(others) || /^塩(?:こしょう|コショウ|胡椒)$/.test(phrase);
+}
+
+function sameIngredients(a: LocatedMention, b: LocatedMention): boolean {
+  return a.ingredient_ids.length === b.ingredient_ids.length && a.ingredient_ids.every((id) => b.ingredient_ids.includes(id));
+}
+
+/**
+ * 「残りのA」の前の「A」は、全量を用意したのか、一部を取り分けて使ったのかを文から見分けきれない。
+ * 誤った量を示さないよう、全量と分かるときを除いて、前の「A」に添えるのをやめる。
+ */
+function hideUnclearAmounts(
+  rest: LocatedMention,
+  name: string,
+  texts: Map<number, string>,
+  mentions: LocatedMention[],
+  counted: CountedMention[],
+): void {
+  const sameGroup = (other: LocatedMention) => inOrder(other, rest) < 0 && other.ingredient_ids.length > 1
+    && (other.phrase.includes(name) || name.includes(other.phrase) || sameIngredients(other, rest));
+  // 「Aの半量」と書かれていれば、その前の「A」は全量。
+  if (mentions.some((other) => sameGroup(other) && other.share)) return;
+  for (const before of counted.filter(sameGroup)) {
+    const text = texts.get(before.step) ?? "";
+    // 「ひき肉にAを混ぜ」は、ほかの材料に加えるだけなので、全量とは限らない。
+    const intoOther = /[にへ]$/.test(text.slice(0, before.start)) && !/(?:^|[。、])(?:ボウル|ボール|容器|器)に$/.test(text.slice(0, before.start));
+    before.unlabeled ||= intoOther || !PREPARED.test(text.slice(before.start + before.phrase.length));
+  }
+}
+
+/** 材料を初めて使う箇所と、取っておいた分を足す箇所だけを残し、もう一度指すだけの箇所を除く。 */
+function countedMentions(
+  ingredients: Map<string, Ingredient>,
+  texts: Map<number, string>,
+  mentions: LocatedMention[],
+  written: WrittenAmount[],
+): CountedMention[] {
+  const lastStep = new Map<string, number>();
+  const counted: CountedMention[] = [];
+  for (const mention of mentions) {
+    const text = texts.get(mention.step) ?? "";
+    const bare = mention.phrase.replace(REST_PREFIX, "");
+    const single = mention.ingredient_ids.length === 1;
+    const saysRest = REST_BEFORE.test(text.slice(0, mention.start)) || bare !== mention.phrase;
+    const added = ADDED.test(text.slice(mention.start + mention.phrase.length));
+    const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
+    const previousStep = (id: string) => Math.max(
+      lastStep.get(id) ?? 0, ...amountsOf(id).filter(({ step }) => step < mention.step).map(({ step }) => step));
+    // 「残りのしょうゆと酒」のように材料の名前で指すときは、1つの材料と同じく、取り分けた残りとみなす。
+    const named = listsNames(bare, mention.ingredient_ids.map((id) => ingredients.get(id)!.name));
+    const usedAll = mention.ingredient_ids.every((id) => previousStep(id) > 0);
+    const rest = saysRest && usedAll && (single || named);
+    if (saysRest && usedAll && !rest) hideUnclearAmounts(mention, bare, texts, mentions, counted);
+    const kept = mention.ingredient_ids.filter((id) => {
+      const item = ingredients.get(id)!;
+      const amounts = amountsOf(id);
+      const previous = previousStep(id);
+      if (amounts.some(({ step }) => step === mention.step) && (!single || mention.role !== "add_more")) return false;
+      if (previous === 0) return true;
+      // 「残りの卵液」は、混ぜたものの残りで、卵を取り分けたわけではない。
+      const mixture = bare !== item.name && bare.startsWith(item.name) && /[液汁地種]$/.test(bare);
+      if (!single) return rest;
+      if (mixture) return false;
+      // さじで量る調味料は、別の手順で「しょうゆを加え」と出てきたら追加とみなす。同じ手順や「溶かしたバター」のような言い方なら、前の動作の言い直しとみなす。
+      return mention.role === "add_more" || rest || (previous !== mention.step && added && !/[ただ]$/.test(text.slice(0, mention.start)) && /大さじ|小さじ/.test(item.unit ?? ""));
+    });
+    if (!kept.length) continue;
+    for (const id of kept) lastStep.set(id, mention.step);
+    counted.push({ ...mention, ingredient_ids: kept, unlabeled: rest });
+  }
+  return counted;
+}
+
+function useOf(mention: LocatedMention, id: string, uses: Map<string, Located[]>): "all" | "part" | "rest" {
+  const all = uses.get(id)!;
+  if (all.length === 1 || mention.share) return "all";
+  const last = all.at(-1)!;
+  return last.step === mention.step && last.start === mention.start ? "rest" : "part";
+}
+
+/** AIの答えを検査し、保存する印に直す。数字はAIから受け取らず、表示のときに材料欄から取る。 */
+export function stepAmountMarks(recipe: Recipe, answer: StepAmountsAnswer): Map<number, StepAmount[]> {
+  const texts = new Map(recipe.steps.map((step) => [step.number, step.text]));
+  const ingredients = new Map(recipe.ingredients.map((item) => [item.id, item]));
+  const written = acceptedWritten(recipe, texts, answer);
+  const mentions = countedMentions(ingredients, texts, locatedMentions(recipe, texts, answer), written);
+
+  const uses = new Map<string, Located[]>();
+  const partial = written.filter((amount) => !isFullAmount(amount.text, ingredients.get(amount.id)!));
+  for (const use of [...mentions.flatMap((item) => item.ingredient_ids.map((id) => ({ ...item, id }))), ...partial].sort(inOrder)) {
+    uses.set(use.id, [...uses.get(use.id) ?? [], use]);
+  }
+
+  const marks = new Map<number, StepAmount[]>(recipe.steps.map((step) => [step.number, []]));
+  for (const { step, start, text, id } of written) {
+    marks.get(step)!.push({ start, text, ingredient_refs: [id], use: "written", share: null });
+  }
+  for (const mention of mentions) {
+    const kinds = new Set(mention.ingredient_ids.map((id) => useOf(mention, id, uses)));
+    // 「残りのしょうゆ」には添えるまでもない。まとめた語の中で使い方が分かれるときは、誤って示さないよう添えない。
+    if (mention.unlabeled || kinds.size > 1) continue;
+    const share = mention.share && /半|分の|\/|／/.test(mention.phrase) ? mention.share : null;
+    marks.get(mention.step)!.push({
+      start: mention.start, text: mention.phrase, ingredient_refs: mention.ingredient_ids, use: [...kinds][0], share,
+    });
+  }
+  for (const list of marks.values()) list.sort((a, b) => a.start - b.start);
+  return marks;
+}
+
+function withMarks(recipe: Recipe, answer: StepAmountsAnswer): Recipe {
+  const marks = stepAmountMarks(recipe, answer);
+  return { ...recipe, steps: recipe.steps.map((step) => ({ ...step, amounts: marks.get(step.number)! })) };
+}
+
+/** 印のない材料と分量。AIの見落としか、本当に手順に出てこないものかは分からない。 */
+function unmarked(recipe: Recipe): string[] {
+  const shown = { ...recipe, steps: recipe.steps.map((step) => ({ ...step, amounts_off: false })) };
+  const amounts = shown.steps.flatMap((step) => (fixedAmounts(step, shown) as string[]).map((text) => `手順${step.number}の「${text}」`));
+  return [...(unmarkedIngredients(shown) as Ingredient[]).map((item) => item.name), ...amounts];
+}
+
+async function askMarks(recipe: Recipe, env: Env, signal: AbortSignal, missed: string[]): Promise<Recipe> {
+  const data = JSON.stringify({
+    ingredients: recipe.ingredients.map(({ id, name, amount, unit, section }) => ({ id, name, amount, unit, section })),
+    steps: recipe.steps.map(({ number, text }) => ({ number, text })),
+  });
+  const review = missed.length
+    ? `\n\n前回の答えでは、次の材料や分量に印がありませんでした: ${missed.join("、")}。材料は手順の文中で使われていないか(別の呼び名やまとめた語も含めて)、分量は材料一覧のどれに当たるかを確かめ、すべての印を最初から付け直してください。本当に出てこない材料には付けないでください。`
+    : "";
+  const answer = await requestOpenAIJson<unknown>({
+    model: env.OPENAI_STEP_MODEL,
+    reasoning: { effort: missed.length ? "medium" : "low" },
+    input: [{ role: "user", content: [{ type: "input_text", text: `${stepAmountsPrompt}\n\n## 入力\n\n${data}${review}` }] }],
+    text: { format: { type: "json_schema", name: "step_amounts", strict: true, schema: stepAmountsSchema } },
+  }, env, signal);
+  validateSchema(answer, stepAmountsSchema, "step_amounts");
+  return withMarks(recipe, answer as StepAmountsAnswer);
+}
+
+/** まだ印のない手順があれば、レシピ全体に分量の印を付ける。失敗したら、印のないまま返す。 */
+export async function markStepAmounts(env: Env, recipe: Recipe): Promise<Recipe> {
+  if (!env.OPENAI_API_KEY || !recipe.ingredients.length || recipe.steps.every((step) => step.amounts)) return recipe;
+  // 手順番号で答えを受け取るため、番号が重なるレシピには付けられない。
+  if (new Set(recipe.steps.map((step) => step.number)).size !== recipe.steps.length) return recipe;
+  const signal = AbortSignal.timeout(MARK_TIMEOUT_MS);
+  let marked = recipe;
+  try {
+    marked = await askMarks(recipe, env, signal, []);
+    const missed = unmarked(marked);
+    if (!missed.length) return marked;
+    const reviewed = await askMarks(recipe, env, signal, missed);
+    return unmarked(reviewed).length < missed.length ? reviewed : marked;
+  } catch (error) {
+    console.error("手順の分量に印を付けられませんでした", error);
+    return marked;
+  }
+}
+
+/** 保存済みのレシピに印を書き足し、いま保存されている内容を返す。書き足せなくても、保存は成功のままにする。 */
+export async function markSavedRecipe(env: Env, userId: string, recipe: Recipe): Promise<Recipe> {
+  const marked = await markStepAmounts(env, recipe);
+  if (marked === recipe) return recipe;
+  try {
+    return await saveUserStepAmounts(env, userId, marked) ? marked : recipe;
+  } catch (error) {
+    console.error("手順の分量の印を保存できませんでした", error);
+    return recipe;
+  }
+}

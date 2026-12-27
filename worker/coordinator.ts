@@ -1,5 +1,5 @@
 import { addIngredientEntries, readIngredientEntries } from "./ingredient-storage";
-import { deleteRecipe, readRecipeIndex, saveRecipe } from "./storage";
+import { deleteRecipe, readRecipeIndex, saveRecipe, saveStepAmounts } from "./storage";
 import type { Env, IngredientEntry, Recipe } from "./types";
 
 const USER_ID_HEADER = "x-auto-recipe-user-id";
@@ -37,6 +37,10 @@ export class UserRecipeCoordinator {
       const recipeId = decodeURIComponent(path.slice("/recipes/".length));
       const recipes = await deleteRecipe(this.env, userId, recipeId);
       return Response.json({ recipes });
+    }
+    if (request.method === "POST" && path === "/step-amounts") {
+      const { recipe } = await request.json<{ recipe: Recipe }>();
+      return Response.json({ saved: await saveStepAmounts(this.env, userId, recipe) });
     }
     if (request.method === "GET" && path === "/ingredients") {
       return Response.json({ entries: await readIngredientEntries(this.env, userId) });
@@ -77,6 +81,16 @@ export async function saveUserRecipe(env: Env, userId: string, recipe: Recipe): 
   const payload = await response.json<{ recipes?: Recipe[]; error?: string }>();
   if (!response.ok || !payload.recipes) throw new Error(payload.error || `レシピを保存できませんでした (${response.status})`);
   return payload.recipes;
+}
+
+export async function saveUserStepAmounts(env: Env, userId: string, recipe: Recipe): Promise<boolean> {
+  const response = await coordinatorResponse(env, userId, "/step-amounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recipe }),
+  });
+  if (!response.ok) throw new Error(`手順の分量の印を保存できませんでした (${response.status})`);
+  return (await response.json<{ saved: boolean }>()).saved;
 }
 
 export async function deleteUserRecipe(env: Env, userId: string, recipeId: string): Promise<Recipe[]> {

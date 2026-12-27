@@ -17,7 +17,7 @@ interface RecipeIngredient {
 }
 
 /** 手順の文中で、分量を添える材料名か、人数に合わせて変える分量の位置。 */
-interface StepAmount {
+export interface StepAmount {
   /** textの始まりの位置 */
   start: number;
   /** 手順の文から抜き出した語。文と合わなくなった印は表示に使わない。 */
@@ -81,6 +81,8 @@ export interface Env {
   RECIPE_COORDINATOR: DurableObjectNamespace;
   OPENAI_API_KEY: string;
   OPENAI_MODEL: string;
+  /** 手順の分量に印を付けるモデル */
+  OPENAI_STEP_MODEL: string;
   TEAM_DOMAIN: string;
   POLICY_AUD: string;
   DEV_USER_ID?: string;

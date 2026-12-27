@@ -202,6 +202,18 @@ export async function saveRecipe(env: Env, userId: string, recipe: Recipe): Prom
   return recipes;
 }
 
+function contentWithoutAmounts(recipe: Recipe): string {
+  return JSON.stringify({ ...recipe, steps: recipe.steps.map((step) => ({ ...step, amounts: undefined })) });
+}
+
+/** 分量の印だけを書き足す。印を考えている間にレシピが消えたり変わったりしていたら、何もしない。 */
+export async function saveStepAmounts(env: Env, userId: string, marked: Recipe): Promise<boolean> {
+  const current = (await readRecipeIndex(env, userId))?.find((recipe) => recipe.id === marked.id);
+  if (!current || contentWithoutAmounts(current) !== contentWithoutAmounts(marked)) return false;
+  await saveRecipe(env, userId, marked);
+  return true;
+}
+
 async function deletePrefix(bucket: R2Bucket, prefix: string): Promise<void> {
   let cursor: string | undefined;
   do {

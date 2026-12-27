@@ -3,7 +3,7 @@ import app from "../../worker/index";
 import { mergeIngredientEntries, readIngredientEntries } from "../../worker/ingredient-storage";
 import { acceptedEntries, recipeSpellings } from "../../worker/ingredients";
 import type { Env, IngredientEntry, Recipe } from "../../worker/types";
-import { environment, MemoryBucket, recipe } from "./fixtures";
+import { MemoryBucket, environment, recipe, request, save } from "./fixtures";
 
 const LIST_KEY = "users/dev%3Aowner/data/ingredients.json";
 const carrot: IngredientEntry = { spelling: "人参", name: "にんじん", filter_name: "にんじん", group: "野菜・きのこ" };
@@ -16,21 +16,6 @@ function recipeWith(...names: string[]): Recipe {
       id: `i${index}`, name, reading: "", aliases: [], amount: null, unit: null, scalable: false, section: null,
     })),
   };
-}
-
-function request(env: Env, value: Recipe, background: Promise<unknown>[]): Promise<Response> {
-  const context = { waitUntil: (task: Promise<unknown>) => background.push(task), passThroughOnException() {} };
-  return Promise.resolve(app.request("/api/save", {
-    method: "POST",
-    body: JSON.stringify({ recipe: value }),
-  }, env, context as unknown as ExecutionContext));
-}
-
-async function save(env: Env, value: Recipe): Promise<Response> {
-  const background: Promise<unknown>[] = [];
-  const response = await request(env, value, background);
-  await Promise.all(background);
-  return response;
 }
 
 const openAI = vi.fn<typeof fetch>();

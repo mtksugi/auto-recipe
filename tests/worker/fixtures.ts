@@ -1,4 +1,4 @@
-import { UserRecipeCoordinator } from "../../worker/coordinator";
+import app, { UserRecipeCoordinator } from "../../worker/index";
 import type { Env, Recipe } from "../../worker/types";
 
 export function recipe(id: string, title: string): Recipe {
@@ -70,4 +70,19 @@ export function environment(bucket: MemoryBucket, overrides: Partial<Env> = {}):
     },
   } as unknown as DurableObjectNamespace;
   return env;
+}
+
+export function request(env: Env, value: Recipe, background: Promise<unknown>[]): Promise<Response> {
+  const context = { waitUntil: (task: Promise<unknown>) => background.push(task), passThroughOnException() {} };
+  return Promise.resolve(app.request("/api/save", {
+    method: "POST",
+    body: JSON.stringify({ recipe: value }),
+  }, env, context as unknown as ExecutionContext));
+}
+
+export async function save(env: Env, value: Recipe): Promise<Response> {
+  const background: Promise<unknown>[] = [];
+  const response = await request(env, value, background);
+  await Promise.all(background);
+  return response;
 }

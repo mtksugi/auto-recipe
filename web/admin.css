@@ -23,12 +23,14 @@
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.8s; } }
 .status { min-height: 1.4em; margin: 14px 0 0; color: var(--muted); font-size: 12px; }
 .status.error { color: #a1442d; }
+.admin-card[inert], #recipeForm[inert], .danger-zone[inert] { opacity: .55; }
+.save-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .save-error { min-height: 1.4em; margin: 8px 0 0; color: #a1442d; font-size: 12px; }
 .editor-heading, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .editor-heading span { color: var(--muted); font-size: 12px; }
 .section-heading { margin: 24px 0 10px; }
 .section-heading h3 { margin: 0; font-size: 14px; }
-.small-button { min-height: 44px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
+.small-button { min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ingredient-row, .step-row { display: grid; gap: 7px; margin-bottom: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fffdf9; }
 .ingredient-row { grid-template-columns: 1.4fr .8fr .8fr auto auto; align-items: center; }
@@ -52,5 +54,9 @@
 .secondary-button { min-height: 46px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font-weight: 700; cursor: pointer; }
 .danger-button-solid { background: #a1442d; color: white; }
 .step-row { grid-template-columns: 30px 1fr auto; align-items: start; }
-.step-number { padding-top: 10px; color: var(--muted); font-size: 12px; text-align: center; }
+.step-amounts { grid-column: 2 / -1; }
+.step-amounts label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+.step-amounts label input { width: auto; margin: 0; }
+.step-preview { margin: 0; font-size: 13px; line-height: 1.7; }
+.amounts-help { min-height: 1.4em; margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.7; }
 @media (max-width: 650px) { .admin-layout { padding: 18px 14px 40px; } .admin-card { padding: 18px; } .form-grid { grid-template-columns: 1fr 1fr; } .ingredient-row { grid-template-columns: 1fr 1fr; } .ingredient-row input:first-child { grid-column: 1 / -1; } .ingredient-row label { font-size: 11px; } .editor-actions { align-items: stretch; flex-direction: column-reverse; } .confirm-actions { align-items: stretch; flex-direction: column-reverse; } }
