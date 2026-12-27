@@ -10,7 +10,7 @@ export function shortSourceName(value: string | null | undefined): string | null
   if (!name) return null;
   const [short] = name
     .replace(/【[^】]*】|〖[^〗]*〗|（[^）]*）|\([^)]*\)|\[[^\]]*\]/g, " ")
-    .split(/[|｜]|\s[-–—/／:：~〜]\s/)
+    .split(/[|｜]|\s[-–—/／:：~〜～]\s/)
     .map((part) => part.replace(/\s+/g, " ").trim())
     .filter(Boolean);
   return short ?? name;

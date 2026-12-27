@@ -1,6 +1,6 @@
 import { createIngredientIndex } from "./ingredients.js";
 import { normalize } from "./normalize.js";
-import { recipeSource } from "./sources.js";
+import { displaySourceName, recipeSource } from "./sources.js";
 
 const EMPTY_INDEX = createIngredientIndex();
 
@@ -11,12 +11,12 @@ function ingredientTerms(items, index) {
   ]);
 }
 
-function sourceTerms(recipe) {
-  const { name, host } = recipeSource(recipe);
-  return [name, host].map(normalize);
+function sourceTerms(recipe, names) {
+  const source = recipeSource(recipe);
+  return [displaySourceName(source, names), source.host, source.url && new URL(source.url).hostname].map(normalize);
 }
 
-export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
+export function scoreRecipe(recipe, query, index = EMPTY_INDEX, names = new Map()) {
   if (!query) return 0;
   const queries = index.queryTerms(query);
   const matches = (terms) => terms.some((term) => queries.some((q) => term.includes(q)));
@@ -25,15 +25,15 @@ export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
   if (matches((recipe.categories ?? []).map(normalize))) return 60;
   if (matches(ingredientTerms(recipe.ingredients, index))) return 40;
   if (matches((recipe.tags ?? []).map(normalize))) return 20;
-  if (matches(sourceTerms(recipe))) return 10;
+  if (matches(sourceTerms(recipe, names))) return 10;
   return -1;
 }
 
-export function filterRecipes(recipes, filters = {}, index = EMPTY_INDEX) {
+export function filterRecipes(recipes, filters = {}, index = EMPTY_INDEX, names = new Map()) {
   const query = normalize(filters.query);
   const mainIngredients = filters.mainIngredients ?? [];
   return recipes
-    .map((recipe) => ({ recipe, score: scoreRecipe(recipe, query, index) }))
+    .map((recipe) => ({ recipe, score: scoreRecipe(recipe, query, index, names) }))
     .filter(({ recipe, score }) => {
       if (query && score < 0) return false;
       if (filters.category && !(recipe.categories ?? []).includes(filters.category)) return false;

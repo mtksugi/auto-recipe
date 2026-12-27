@@ -63,7 +63,7 @@ export function validateRecipe(value: unknown): asserts value is Recipe {
   const recipe = value as Recipe;
   if (!recipe.id.trim()) throw new Error("レシピIDが必要です");
   if (!recipe.title.trim()) throw new Error("タイトルが必要です");
-  if (!validSourceUrl(recipe.source.url)) throw new Error("元ソースURLはhttpまたはhttpsにしてください");
+  if (!validSourceUrl(recipe.source.url)) throw new Error("引用元のURLはhttpまたはhttpsにしてください");
 
   const ingredientIds = new Set<string>();
   for (const ingredient of recipe.ingredients) {

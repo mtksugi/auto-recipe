@@ -509,6 +509,10 @@ test("引用元の名前を表示し、サイトならリンクにする", async
   await expect(link).toHaveAttribute("href", "https://www.example.com/ginger-pork");
   await expect(link).toHaveAttribute("target", "_blank");
 
+  // 名前が保存されていないレシピにも、同じサイトの名前を出す。
+  await page.goto("/?recipe=sample-pork-soup");
+  await expect(page.locator(".source-line")).toHaveText(/引用元：サンプルキッチン/);
+
   await page.goto("/?recipe=sample-eggplant");
   await expect(page.getByText("引用元：なすの焼きびたし.pdf（ファイル）")).toBeVisible();
 });
@@ -547,9 +551,11 @@ test("引用元が多いときは一部だけを見せ、残りを開ける", as
   await page.goto("/");
   await openFilters(page);
   await expect(page.locator("[data-source]")).toHaveCount(8);
-  await page.getByRole("button", { name: "引用元のほか3種類を見る" }).click();
+  // 2回押しても、ボタンのあった場所に出た引用元を選ばない。
+  await page.getByRole("button", { name: "引用元のほか3種類を見る" }).dblclick();
   await expect(page.locator("[data-source]")).toHaveCount(11);
-  await expect(page.locator("[data-source]").nth(8)).toBeFocused();
+  await expect(page.locator("#filterPanel")).toBeVisible();
+  await expect(page.locator("#activeFilters").getByRole("button")).toHaveCount(0);
 });
 
 test("食材リストを読めなくても、なくなった引用元の条件は外す", async ({ page }) => {

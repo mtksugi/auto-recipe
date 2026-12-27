@@ -8,7 +8,7 @@ import {
 import { createIngredientIndex, ingredientOptions } from "./ingredients.js";
 import { recipeIdFromLocation, recipeUrl } from "./navigation.js";
 import { dropMissingOptions, emptyConditions, loadConditions, saveConditions } from "./search-conditions.js";
-import { NO_URL, recipeSource, sourceNames, sourceOptions } from "./sources.js";
+import { displaySourceName, NO_URL, recipeSource, sourceNames, sourceOptions } from "./sources.js";
 import { fetchIngredientList, fetchRecipeIndex, organizeIngredients } from "./viewer-data.js";
 import { ScreenWakeLock } from "./wake-lock.js";
 
@@ -40,7 +40,7 @@ const browserStorage = () => window.localStorage;
 const $ = (selector) => document.querySelector(selector);
 
 function filteredRecipes() {
-  return filterRecipes(state.recipes, state, state.ingredientIndex);
+  return filterRecipes(state.recipes, state, state.ingredientIndex, state.sourceNames);
 }
 
 function useIngredientList(list) {
@@ -129,7 +129,7 @@ function renderFilters(recipes) {
   renderSourceFilters();
   onClick("[data-category]", (button) => selectCategory(button.dataset.category));
   onClick("[data-remove-category]", () => changeFilter({ category: "" }));
-  onClick("[data-remove-source]", () => changeFilter({ source: "" }));
+  onSingleClick("[data-remove-source]", () => changeFilter({ source: "" }));
   onSingleClick("[data-remove-ingredient]", (button) => removeIngredient(button.dataset.removeIngredient));
 }
 
@@ -182,7 +182,7 @@ function ingredientGroup({ group, items }) {
 
 // 別の引用元へ選び直せるよう、引用元以外の条件に合うレシピから選択肢を作る。
 function renderSourceFilters() {
-  const options = sourceOptions(filterRecipes(state.recipes, { ...state, source: "" }, state.ingredientIndex), state.sourceNames);
+  const options = sourceOptions(filterRecipes(state.recipes, { ...state, source: "" }, state.ingredientIndex, state.sourceNames), state.sourceNames);
   $("#sourceFilterGroup").hidden = !options.some(({ key }) => key !== NO_URL);
   // 残りが1つだけなら、開くボタンの代わりにその引用元を出す。
   const showAll = state.allSourcesShown || options.length <= VISIBLE_SOURCES + 1;
@@ -193,7 +193,7 @@ function renderSourceFilters() {
   });
   if (!showAll) chips.push(`<button class="chip" type="button" data-expand-sources aria-label="引用元のほか${options.length - shown.length}種類を見る">ほか${options.length - shown.length}種類を見る</button>`);
   $("#sourceFilters").innerHTML = chips.join("");
-  onClick("[data-source]", (button) => selectSource(button.dataset.source));
+  onSingleClick("[data-source]", (button) => selectSource(button.dataset.source));
   onClick("[data-expand-sources]", () => {
     state.allSourcesShown = true;
     renderSourceFilters();
@@ -258,7 +258,9 @@ function renderList(recipes) {
 }
 
 function sourceLine(recipe) {
-  const { name, url, filename } = recipeSource(recipe);
+  const source = recipeSource(recipe);
+  const { url, filename } = source;
+  const name = displaySourceName(source, state.sourceNames);
   if (url) return `<a class="source-line" href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">引用元：${escapeHtml(name)} <span aria-hidden="true">↗</span></a>`;
   const label = name ?? (filename && `${filename}（ファイル）`);
   return label ? `<p class="source-line">引用元：${escapeHtml(label)}</p>` : "";

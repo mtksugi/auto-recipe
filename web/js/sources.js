@@ -4,7 +4,7 @@ export const NO_URL = "no-url";
 const YOUTUBE = "youtube.com";
 const HOST_ALIASES = new Map([["youtu.be", YOUTUBE], ["music.youtube.com", YOUTUBE]]);
 // 1つのドメインに多くの発信者がいるサイト。ドメインではなく、発信者の名前ごとに分ける。
-const SHARED_HOSTS = [YOUTUBE, "ameblo.jp", "instagram.com", "note.com", "tiktok.com"];
+const SHARED_HOSTS = [YOUTUBE, "ameblo.jp", "blog.livedoor.jp", "facebook.com", "instagram.com", "note.com", "tiktok.com", "x.com"];
 
 export function safeHttpUrl(value) {
   if (!value) return null;
@@ -17,7 +17,7 @@ export function safeHttpUrl(value) {
 }
 
 function siteHost(url) {
-  const host = new URL(url).hostname.replace(/^(www|m)\./, "");
+  const host = new URL(url).hostname.replace(/^(www|m)\.(?=.+\.)/, "");
   return HOST_ALIASES.get(host) ?? host;
 }
 
@@ -39,6 +39,11 @@ export function recipeSource(recipe) {
   const named = Boolean(saved) && !(savedUrl && siteHost(savedUrl) === host);
   const name = named ? saved : host === YOUTUBE ? "YouTube" : host;
   return { key: SHARED_HOSTS.includes(host) ? `${host}/${normalize(name)}` : host, name, named, url, host, filename: null };
+}
+
+/** 画面に出す名前。名前がないレシピでも、同じサイトのほかのレシピから分かれば、その名前を使う。 */
+export function displaySourceName({ key, name, named, url }, names) {
+  return named || !url ? name : names.get(key) ?? name;
 }
 
 function mostCommon(names) {

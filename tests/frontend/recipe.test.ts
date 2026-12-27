@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sourceNames } from "../../web/js/sources.js";
 import { createIngredientIndex } from "../../web/js/ingredients.js";
 import {
   displayAmount,
@@ -98,6 +99,9 @@ describe("frontend recipe behavior", () => {
     const other = { ...eggRecipe, source };
     expect(scoreRecipe(other, "豚肉キッチン")).toBe(10);
     expect(scoreRecipe(other, "example.com")).toBe(10);
+    expect(scoreRecipe(other, "www.example.com")).toBe(10);
     expect(filterRecipes([other, porkRecipe], { query: "豚肉" })).toEqual([porkRecipe, other]);
+    const unnamed = { ...eggRecipe, source: { ...source, site: "www.example.com" } };
+    expect(filterRecipes([other, unnamed], { query: "豚肉キッチン" }, undefined, sourceNames([other, unnamed]))).toHaveLength(2);
   });
 });
