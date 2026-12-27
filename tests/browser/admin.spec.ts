@@ -1,5 +1,5 @@
 import { expect, listRecipes, saveRecipe, test } from "./fixtures";
-import { gingerPork, importedRecipe, storedRecipes } from "./recipes";
+import { gingerPork, importedRecipe, markedStew, storedRecipes } from "./recipes";
 
 test("編集して保存すると、変更結果が表示される", async ({ page, request }) => {
   await page.goto(`/?recipe=${gingerPork.id}`);
@@ -52,6 +52,18 @@ test("画面が知らない項目は、材料や手順を追加して保存し�
     ],
     steps: [...stored.steps, { number: 3, text: "盛りつける。", ingredient_refs: [], time_minutes: null }],
   });
+});
+
+test("手順の分量の印は、文を変えた手順だけ捨てて保存する", async ({ page, request }) => {
+  await saveRecipe(request, markedStew);
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  await page.locator("#stepsEditor textarea").nth(1).fill("しょうゆを加える。");
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page.locator(".step-text")).toHaveText(["水（200ml）を加えて沸騰させる。", "しょうゆを加える。"]);
+
+  const saved = (await listRecipes(request)).find(({ id }) => id === markedStew.id);
+  expect(saved?.steps[0]).toEqual(markedStew.steps[0]);
+  expect(saved?.steps[1]).not.toHaveProperty("amounts");
 });
 
 test("保存に失敗すると、入力を残して理由を表示する", async ({ page }) => {

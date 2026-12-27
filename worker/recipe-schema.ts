@@ -12,7 +12,32 @@ export interface JsonSchema {
 
 // 保存データだけに認める任意の項目。recipe.schema.jsonと同じ階層をたどり、新しい項目だけを書く。
 // 例: { properties: { steps: { items: { properties: { memo: { type: "string" } } } } } }
-const storedOnlyFields: JsonSchema = {};
+const storedOnlyFields: JsonSchema = {
+  properties: {
+    steps: {
+      items: {
+        properties: {
+          amounts: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["start", "text", "ingredient_refs", "use", "share"],
+              properties: {
+                start: { type: "integer", minimum: 0 },
+                text: { type: "string" },
+                ingredient_refs: { type: "array", items: { type: "string" } },
+                use: { type: "string", enum: ["all", "part", "rest", "written"] },
+                share: { type: ["string", "null"] },
+              },
+            },
+          },
+          amounts_off: { type: "boolean" },
+        },
+      },
+    },
+  },
+};
 
 export function withOptionalFields(base: JsonSchema, added: JsonSchema, path = "recipe"): JsonSchema {
   const unsupported = Object.keys(added).find((key) => key !== "properties" && key !== "items");

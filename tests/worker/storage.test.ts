@@ -33,6 +33,28 @@ describe("recipe storage", () => {
     expect(() => validateRecipe(value)).toThrow("存在しない材料ID");
   });
 
+  it("reads recipes with and without step amount marks, and keeps the marks when saving", async () => {
+    const plain = recipe("plain", "印なし");
+    plain.steps = [{ number: 1, text: "水を加える", ingredient_refs: [], time_minutes: null }];
+    const marked = recipe("marked", "印あり");
+    marked.steps = [{
+      ...plain.steps[0],
+      // 材料を消しても一覧を読めるよう、印が指す材料の有無は検証しない。
+      amounts: [{ start: 0, text: "水", ingredient_refs: ["removed"], use: "all", share: null }],
+      amounts_off: false,
+    }];
+    const bucket = new MemoryBucket();
+    bucket.values.set("users/owner/data/recipes.json", JSON.stringify([plain, marked]));
+    const env = environment(bucket);
+
+    expect(await readRecipeIndex(env, "owner")).toEqual([plain, marked]);
+    await saveRecipe(env, "owner", { ...marked, title: "改名" });
+    expect((await readRecipeIndex(env, "owner"))?.find(({ id }) => id === "marked")?.steps).toEqual(marked.steps);
+
+    const broken = { ...marked, steps: [{ ...marked.steps[0], amounts: [{ start: 0, text: "水" }] }] };
+    expect(() => validateRecipe(broken)).toThrow("recipe.steps[0].amounts[0]");
+  });
+
   it("uses an encoded user prefix", () => {
     expect(userPrefix("access/user id")).toBe("users/access%2Fuser%20id");
   });

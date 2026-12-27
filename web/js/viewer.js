@@ -9,6 +9,7 @@ import {
 import { createIngredientIndex, ingredientOptions } from "./ingredients.js";
 import { recipeIdFromLocation, recipeUrl } from "./navigation.js";
 import { dropMissingOptions, emptyConditions, loadConditions, saveConditions } from "./search-conditions.js";
+import { fixedAmountsNotice, stepHtml } from "./step-amounts.js";
 import { fetchIngredientList, fetchRecipeIndex, organizeIngredients } from "./viewer-data.js";
 import { ScreenWakeLock } from "./wake-lock.js";
 
@@ -255,7 +256,7 @@ function renderDetail() {
         <div class="detail-meta">${recipe.time_minutes ? `<span class="time-badge"><span aria-hidden="true">◷</span> 調理時間 <strong>${recipe.time_minutes}分</strong></span>` : ""}${source}</div>
       </div>
       <section class="detail-section"><h3>材料</h3><ul class="ingredient-list">${(recipe.ingredients ?? []).map((ingredient) => `<li><span>${escapeHtml(ingredient.name)}</span><span class="ingredient-amount">${escapeHtml(displayAmount(ingredient, recipe, targetServings))}</span></li>`).join("")}</ul></section>
-      <section class="detail-section"><h3>作り方</h3><ol class="step-list">${(recipe.steps ?? []).map((step) => `<li><span class="step-number">${step.number}</span><span>${escapeHtml(step.text)}</span></li>`).join("")}</ol></section>
+      <section class="detail-section"><h3>作り方</h3><p id="fixedAmounts" class="fixed-amounts" role="status">${escapeHtml(fixedAmountsNotice(recipe, targetServings))}</p><ol class="step-list">${(recipe.steps ?? []).map((step) => `<li><span class="step-number">${step.number}</span><span class="step-text">${stepHtml(step, recipe, targetServings)}</span></li>`).join("")}</ol></section>
       ${(recipe.notes ?? []).length ? `<section class="detail-section"><h3>メモ</h3><ul class="notes">${recipe.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section>` : ""}
       ${(recipe.tags ?? []).length ? `<section class="detail-section"><div class="detail-tags">${recipe.tags.map((tag) => `<span class="detail-tag">${escapeHtml(tag)}</span>`).join("")}</div></section>` : ""}
     </div>
@@ -264,12 +265,15 @@ function renderDetail() {
   $("#wakeLockButton")?.addEventListener("click", toggleWakeLock);
   const servingsInput = $("#servingsInput");
   const amounts = [...document.querySelectorAll(".ingredient-amount")];
+  const stepTexts = [...document.querySelectorAll(".step-text")];
   // 詳細全体を描き直すと、入力欄を離れるきっかけになったボタンが消えて押せなくなるため、分量だけを直す。
   const changeServings = (value) => {
     if (state.selectedId !== recipe.id) return;
     state.servings = Math.min(30, Math.max(1, value || recipe.servings));
     servingsInput.value = state.servings;
     (recipe.ingredients ?? []).forEach((ingredient, index) => { amounts[index].textContent = displayAmount(ingredient, recipe, state.servings); });
+    (recipe.steps ?? []).forEach((step, index) => { stepTexts[index].innerHTML = stepHtml(step, recipe, state.servings); });
+    $("#fixedAmounts").textContent = fixedAmountsNotice(recipe, state.servings);
   };
   const commitServings = () => changeServings(Number(servingsInput.value));
   servingsInput?.addEventListener("input", (event) => {

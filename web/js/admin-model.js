@@ -14,8 +14,11 @@ export function updateIngredient(original, edits, fallbackId) {
 }
 
 export function updateStep(original, text, number) {
+  const { amounts, ...rest } = original ?? {};
   return {
-    ...original,
+    ...rest,
+    // 分量の印は文中の位置を指すため、文を変えたら捨てる。
+    ...(amounts && text === original.text ? { amounts } : {}),
     number,
     text,
     ingredient_refs: original?.ingredient_refs ?? [],
