@@ -18,14 +18,13 @@ export function createIngredientIndex(recipes = [], entries = []) {
     const key = normalize(name);
     if (!found.has(key)) found.set(key, item);
   };
-  const spellings = new Map();
-  for (const { name, spelling } of entries) spellings.set(name, [...(spellings.get(name) ?? []), spelling]);
+  const nameBySpelling = new Map(entries.map((entry) => [normalize(entry.spelling), normalize(entry.name)]));
   const organized = entries.map((entry) => ({
     entry,
     item: {
       filterName: entry.filter_name,
       group: entry.group,
-      terms: [entry.name, entry.filter_name, ...spellings.get(entry.name)].map(normalize),
+      terms: [entry.name, entry.filter_name].map(normalize),
     },
   }));
   for (const { entry, item } of organized) register(entry.spelling, item);
@@ -38,8 +37,16 @@ export function createIngredientIndex(recipes = [], entries = []) {
   const find = (name) => found.get(normalize(name)) ?? { ...UNORGANIZED, filterName: name };
 
   return {
-    // 同じ食材の別の書き方でも検索できるよう、検索の対象に加える語。
+    // レシピの食材を、そろえた名前やまとめた名前でも検索できるようにする語。
     searchTerms: (name) => find(name).terms,
+    // 検索語が登録済みの表記と同じなら、そろえた名前でも探す。
+    // 表記のほうを検索の対象に加えると、「水（うどん用）」のような表記のために、水を使う全レシピが「うどん」で見つかってしまう。
+    queryTerms(query) {
+      const key = normalize(query);
+      return [...new Set([key, nameBySpelling.get(key) ?? key])];
+    },
+    // 選択中の材料の名前を、今の食材リストでの名前に直す。
+    filterNames: (names) => [...new Set(names.map((name) => find(name).filterName))],
     // 主要材料は「豚肉」でも、実際の材料が「豚ひき肉」なら「ひき肉」からも探せるようにする。
     // 調味料などが混ざらないよう、主要材料と同じ区分のものに限る。
     filterItems(recipe) {

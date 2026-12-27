@@ -22,8 +22,8 @@ export function safeHttpUrl(value) {
 
 export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
   if (!query) return 0;
-  const q = normalize(query);
-  const matches = (terms) => terms.some((term) => term.includes(q));
+  const queries = index.queryTerms(query);
+  const matches = (terms) => terms.some((term) => queries.some((q) => term.includes(q)));
   if (matches([recipe.title, recipe.title_reading].map(normalize))) return 100;
   if (matches(ingredientTerms(recipe.main_ingredients, index))) return 80;
   if (matches((recipe.categories ?? []).map(normalize))) return 60;

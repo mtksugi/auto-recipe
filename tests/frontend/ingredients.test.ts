@@ -58,6 +58,18 @@ describe("ingredient spellings", () => {
     expect(names(recipes)).toEqual(["麺・ごはん・パン/パスタ/2"]);
   });
 
+  it("does not find an ingredient by a note that was removed from its name", () => {
+    const list = [entry("水（うどん用）", "水", "水", "その他"), entry("水", "水", "水", "その他")];
+    const recipes = [recipe("soup", "水"), recipe("noodle", "水（うどん用）")];
+    expect(search(recipes, { query: "うどん" }, list)).toEqual(["noodle"]);
+  });
+
+  it("follows a chosen ingredient to its current name", () => {
+    const index = createIngredientIndex([recipe("a", "ナス")], entries);
+    expect(index.filterNames(["茄子", "ナス", "豚バラ肉", "豚肉"])).toEqual(["なす", "豚肉"]);
+    expect(createIngredientIndex([recipe("a", "ナス")]).filterNames(["なす"])).toEqual(["ナス"]);
+  });
+
   it("still merges kana differences and searches before anything is organized", () => {
     const recipes = [recipe("a", "ナス"), recipe("b", "なす"), recipe("c", "豆腐")];
     expect(names(recipes, [])).toEqual(["その他/ナス/2", "その他/豆腐/1"]);

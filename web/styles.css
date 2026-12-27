@@ -42,7 +42,8 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .ingredient-organizer { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .ingredient-organizer p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .ingredient-organizer button { margin-top: 10px; }
-.ingredient-organizer button:disabled { opacity: .6; cursor: default; }
+.list-notice { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid #d4973c; background: #fff7e9; color: #775522; font-size: 12px; line-height: 1.6; }
+.ingredient-organizer button[aria-disabled="true"] { opacity: .6; cursor: default; }
 .result-count { margin: 16px 0 9px; color: var(--muted); font-size: 12px; }
 .recipe-list { display: grid; gap: 8px; }
 .recipe-card { width: 100%; padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; color: var(--ink); }

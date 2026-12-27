@@ -20,7 +20,7 @@ describe("viewer recipe loading", () => {
 });
 
 describe("organizing ingredient names", () => {
-  const list = (unorganized: number) => ({ groups: [], entries: [], unorganized });
+  const list = (unorganized: number) => ({ groups: [], entries: Array.from({ length: 100 - unorganized }), unorganized });
   const respond = (...counts: number[]) => {
     const fetcher = vi.fn();
     for (const count of counts) fetcher.mockResolvedValueOnce(Response.json(list(count)));
@@ -30,14 +30,20 @@ describe("organizing ingredient names", () => {
   it("continues until nothing is left and reports each step", async () => {
     const fetcher = respond(40, 0);
     const progress = vi.fn();
-    expect(await organizeIngredients(fetcher, list(80), progress)).toEqual(list(0));
+    expect(await organizeIngredients(fetcher, list(80), progress)).toMatchObject({ unorganized: 0 });
     expect(progress.mock.calls.map(([value]) => value.unorganized)).toEqual([40, 0]);
   });
 
   it("stops instead of repeating the cost when no progress is made", async () => {
     const fetcher = respond(3, 3);
-    expect(await organizeIngredients(fetcher, list(5), () => {})).toEqual(list(3));
+    expect(await organizeIngredients(fetcher, list(5), () => {})).toMatchObject({ unorganized: 3 });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("continues when recipes were added elsewhere during the run", async () => {
+    const grown = { groups: [], entries: Array.from({ length: 140 }), unorganized: 30 };
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(grown)).mockResolvedValueOnce(Response.json({ ...grown, entries: Array.from({ length: 170 }), unorganized: 0 }));
+    expect((await organizeIngredients(fetcher, list(20), () => {})).unorganized).toBe(0);
   });
 
   it("does not call the server when everything is organized", async () => {
