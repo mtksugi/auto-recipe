@@ -418,7 +418,7 @@ test("材料を続けて選ぶと、一緒に使うレシピと材料だけが�
 });
 
 // 選ぶと並びが変わり、押した位置に別の材料やレシピが来る。
-test("押した位置に来た別の材料やレシピを、選んだように見せない", async ({ page }) => {
+test("押した位置に来た別の材料やレシピを、選んだように見せない", async ({ page, isMobile }) => {
   await page.route("**/api/ingredients", (route) => route.fulfill({ json: organizedList }));
   await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [
     withMain("a", "肉巻き（架空）", "豚肉", "茄子"), withMain("b", "角煮（架空）", "豚肉"), withMain("c", "ピーマン炒め（架空）", "ピーマン"),
@@ -435,12 +435,13 @@ test("押した位置に来た別の材料やレシピを、選んだように�
   const chosen = page.locator("#activeFilters button");
   await expect(chosen).toHaveCSS("background-color", "rgb(247, 227, 220)");
   await expect(moved).not.toHaveCSS("background-color", "rgb(247, 227, 220)");
-  await expect(chosen).toHaveCSS("border-color", "rgb(198, 93, 63)");
-  await expect(moved).not.toHaveCSS("border-color", "rgb(198, 93, 63)");
+  // マウスでは枠を灰色にし、タッチ操作では何も変えない。
+  const hoveredBorder = isMobile ? "rgb(230, 224, 213)" : "rgb(119, 113, 106)";
+  await expect(moved).toHaveCSS("border-color", hoveredBorder);
 
   const card = page.locator(".recipe-card").first();
   await card.hover();
-  await expect(card).not.toHaveCSS("border-color", "rgb(198, 93, 63)");
+  await expect(card).toHaveCSS("border-color", hoveredBorder);
 });
 
 test("種類の多い区分は、残りを開いて選べる", async ({ page }) => {
