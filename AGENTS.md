@@ -9,7 +9,7 @@
 
 ## Verification
 
-- Before running any Node.js or pnpm command, run `nvm use` so the repository's `.nvmrc` selects Node.js 22.14.0. Do not use the shell's default Node.js version. If that version is missing, run `nvm install` first. Where shell state does not persist between commands, such as Claude Code cloud sessions, select it in the same command: `bash -lc 'nvm use && pnpm check'`.
+- Before running any Node.js or pnpm command, run `nvm use` so the repository's `.nvmrc` selects the pinned Node.js version. Do not use the shell's default Node.js version. If that version is missing, run `nvm install` first. Where shell state does not persist between commands, such as Claude Code cloud sessions, select it in the same command: `bash -lc 'nvm use && pnpm check'`.
 - Run `pnpm check` after changing application code.
 - Run `pnpm test:browser` after changing `web/`, `worker/`, or `tests/browser/`. It starts its own `wrangler dev` with an empty local store and never calls OpenAI. On a new machine, run `pnpm exec playwright install chromium` first; Claude Code cloud sessions already have the browser.
 - Keep deployment out of verification; use `pnpm exec wrangler deploy --dry-run` when deployment configuration changes.

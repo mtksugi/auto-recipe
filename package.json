@@ -19,26 +19,26 @@
     "check:ci": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm quality:dead-code && pnpm quality:duplication"
   },
   "dependencies": {
-    "hono": "4.12.33",
+    "hono": "4.13.28",
     "jose": "^6.2.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260801.1",
+    "@cloudflare/workers-types": "5.20261223.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.63.0",
-    "@typescript/native": "npm:typescript@7.0.2",
-    "@vitest/coverage-v8": "4.1.10",
-    "eslint": "10.8.1",
-    "globals": "17.11.0",
-    "jscpd": "5.0.15",
-    "knip": "6.32.2",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "@vitest/coverage-v8": "4.1.12",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "jscpd": "5.4.4",
+    "knip": "6.58.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "8.67.0",
-    "vitest": "4.1.10",
-    "wrangler": "4.118.0"
+    "typescript-eslint": "8.77.0",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
   },
   "packageManager": "pnpm@11.9.0",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.19"
   }
 }
