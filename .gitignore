@@ -12,6 +12,7 @@ tools/.env
 node_modules/
 dist/
 coverage/
+test-results/
 .DS_Store
 __pycache__/
 tools/__pycache__/
