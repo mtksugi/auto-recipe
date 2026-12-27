@@ -33,6 +33,9 @@ Cloudflare Worker
 - `GET /data/recipes.json`: レシピ一覧を返す
 - `GET /api/ingredients`: 食材リストと、未整理の表記の数を返す
 - `POST /api/ingredients/organize`: 保存済みのレシピにある未整理の表記を、1回分だけ整理する
+- `GET /api/step-amounts`: 手順の分量の印を付けていないレシピの数を返す
+- `POST /api/step-amounts/convert`: 保存済みのレシピに、1回分だけ印を付ける
+- `POST /api/step-amounts/check`: 変換前の控えと今の一覧を照らし合わせる
 
 OpenAI APIキーはWorker Secretだけに保存し、ブラウザ、Git、R2には保存しない。
 
@@ -78,6 +81,8 @@ OpenAI APIキーはWorker Secretだけに保存し、ブラウザ、Git、R2に�
 
 保存では、先に印のないレシピを書き込み、印はあとから書き足す。そのため、履歴には印のない版とある版が残る。その間にレシピが消えたり変わったりしていたら、書き足さない。付ける処理は20秒で諦め、失敗しても保存は成功のままにして、次に保存したときに付け直す。AIが見直しのあとも何も挙げなかった手順には空の配列を保存し、材料か手順を変えるまで付け直さない。
 
+この仕組みの前に保存したレシピと、`tools/`から直接R2へ入れたレシピは、登録画面の「保存済みレシピの手順に分量を添える」でまとめて変換する。画面が5件ずつ頼み、`worker/step-amounts-conversion.ts`が保存と同じ処理で印だけを書き足す。最初に一覧を`backups/step-amounts.json`へ控え、終わったら、なくなったレシピと、印のほかが変わったレシピがないかを照らし合わせる。控えは最初の1回だけ取り、続きから変換しても上書きしない。
+
 ### R2
 
 当面は単一ユーザー・JSON中心のため、データベースを導入せずR2を使用する。
@@ -87,12 +92,14 @@ users/{access-sub}/data/recipes.json
 users/{access-sub}/recipes/{recipe-id}.json
 users/{access-sub}/history/{recipe-id}/{timestamp}.json
 users/{access-sub}/data/ingredients.json
+users/{access-sub}/backups/step-amounts.json
 ```
 
 - `users/{access-sub}/data/recipes.json`: ユーザーごとの一覧・検索用レシピ
 - `users/{access-sub}/recipes/`: ユーザーごとの各レシピ最新版
 - `users/{access-sub}/history/`: ユーザーごとの保存時点スナップショット
 - `users/{access-sub}/data/ingredients.json`: ユーザーごとの食材リスト。どのレシピの材料かは持たず、レシピを削除しても残す
+- `users/{access-sub}/backups/step-amounts.json`: 手順の分量をまとめて変換する前の一覧。完全に削除したレシピは、ここからも除く
 
 `access-sub`はブラウザから受け取らず、WorkerがCloudflare Access JWTの署名、issuer、AUDを検証した後に`sub` claimから取得する。メールアドレスはR2キーに使わない。
 
@@ -144,7 +151,7 @@ URLまたはファイル
 
 - ファイル入力はBase64処理の負荷を考慮し15MBまで
 - 長い変換処理はブラウザ切断の影響を受ける可能性がある
-- 手順の分量の印は、`tools/`から直接R2へ入れたレシピと、この仕組みの前に保存したレシピには、保存し直すまで付かない
+- 手順の分量の印は、`tools/`から直接R2へ入れたレシピと、この仕組みの前に保存したレシピには、保存し直すか、登録画面で変換するまで付かない
 
 ## フロントエンドの画面状態
 

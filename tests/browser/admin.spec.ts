@@ -231,3 +231,38 @@ test("同時に保存しても、すべてのレシピが残る", async ({ reque
   const ids = (await listRecipes(request)).map(({ id }) => id).sort();
   expect(ids).toEqual([...storedRecipes, ...added].map(({ id }) => id).sort());
 });
+
+test("保存済みレシピを10件だけ試してから、残りを変換できる", async ({ page }) => {
+  let unmarked = 12;
+  await page.route("**/api/step-amounts", (route) => route.fulfill({ json: { unmarked } }));
+  await page.route("**/api/step-amounts/check", (route) => route.fulfill({ json: { checked: 12, missing: [], changed: [] } }));
+  await page.route("**/api/step-amounts/convert", async (route) => {
+    const { limit } = route.request().postDataJSON() as { limit: number };
+    const count = Math.min(5, limit, unmarked);
+    unmarked -= count;
+    await route.fulfill({ json: { converted: Array.from({ length: count }, (_, i) => ({ id: `s${unmarked + i}`, title: `架空の料理${unmarked + i}` })), failed: [] } });
+  });
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "10件だけ試す" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("10件の手順に分量を添えました。");
+  await expect(page.locator("#convertedList a")).toHaveCount(10);
+  await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピが2件あります。");
+
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionCount")).toHaveText("すべてのレシピの手順に分量を添えました。");
+  await expect(page.getByRole("button", { name: "すべて変換する" })).toBeHidden();
+});
+
+test("変換が途中で止まったら、続きから試せる", async ({ page }) => {
+  await page.route("**/api/step-amounts/convert", (route) => route.abort());
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("途中で止まりました");
+  await expect(page.getByRole("button", { name: "すべて変換する" })).toBeEnabled();
+});
+
+test("編集中は、保存済みレシピの変換を表示しない", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  await expect(page.getByLabel("タイトル")).toHaveValue(gingerPork.title);
+  await expect(page.locator("#conversionCard")).toBeHidden();
+});

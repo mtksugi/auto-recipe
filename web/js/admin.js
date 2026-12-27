@@ -1,6 +1,8 @@
 import { dropStaleAmounts, updateIngredient, updateSource, updateStep } from "./admin-model.js";
 import { configureEditNavigation } from "./admin-edit.js";
+import { recipeViewerUrl } from "./navigation.js";
 import { saveRecipeAndRedirect } from "./admin-save.js";
+import { conversionLimit, conversionReport, convertRecipes, countUnmarked } from "./step-conversion.js";
 import { stepSegments, unmarkedIngredients } from "./step-amounts.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -248,6 +250,53 @@ $("#recipeForm").addEventListener("submit", async (event) => {
   }
 });
 
+async function showConversion() {
+  const unmarked = await countUnmarked(fetch);
+  $("#conversionCount").textContent = unmarked
+    ? `手順に分量を添えていないレシピが${unmarked}件あります。`
+    : "すべてのレシピの手順に分量を添えました。";
+  $(".conversion-actions").hidden = !unmarked;
+  $("#convertTrial").hidden = unmarked <= conversionLimit(unmarked, true);
+  if (unmarked) $("#conversionCard").hidden = false;
+  return unmarked;
+}
+
+function conversionStatus(...lines) {
+  $("#conversionStatus").replaceChildren(...lines.map((line) => Object.assign(document.createElement("p"), { textContent: line })));
+}
+
+function renderConverted(converted) {
+  $("#convertedList").replaceChildren(...converted.map(({ id, title }) => {
+    const row = document.createElement("li");
+    row.append(Object.assign(document.createElement("a"), { href: recipeViewerUrl(id), textContent: title, target: "_blank" }));
+    return row;
+  }));
+}
+
+async function convert(trial) {
+  const buttons = [$("#convertTrial"), $("#convertAll")];
+  buttons.forEach((button) => { button.disabled = true; });
+  renderConverted([]);
+  try {
+    const limit = conversionLimit(await countUnmarked(fetch), trial);
+    conversionStatus(`変換しています。0/${limit}件`);
+    const result = await convertRecipes(fetch, limit, (converted, failed) => {
+      conversionStatus(`変換しています。${converted.length + failed.length}/${limit}件。この画面を閉じると途中で止まります。`);
+      renderConverted(converted);
+    });
+    conversionStatus(...conversionReport(result));
+  } catch (error) {
+    console.error(error);
+    conversionStatus("変換が途中で止まりました。終わった分は保存しています。もう一度押すと、続きから変換します。");
+  } finally {
+    await showConversion().catch(console.error);
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
+
+$("#convertTrial").addEventListener("click", () => convert(true));
+$("#convertAll").addEventListener("click", () => convert(false));
+
 $("#deleteRecipe").addEventListener("click", async () => {
   if (!candidate || !editingRecipeId) return;
   const title = $("#titleInput").value.trim() || candidate.title;
@@ -285,3 +334,4 @@ $("#confirmDelete").addEventListener("click", async () => {
 });
 
 loadRecipeForEditing();
+if (!editingRecipeId) showConversion().catch(console.error);

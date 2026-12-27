@@ -36,6 +36,18 @@
         <p id="status" class="status" aria-live="polite"></p>
       </section>
 
+      <section id="conversionCard" class="admin-card" aria-labelledby="conversionTitle" hidden>
+        <h2 id="conversionTitle">保存済みレシピの手順に分量を添える</h2>
+        <p id="conversionCount" class="conversion-text"></p>
+        <p class="conversion-text">手順の文と材料は書き換えません。はじめに変換前の一覧を控え、終わったら照らし合わせます。AIの利用料が少しかかります。</p>
+        <div class="conversion-actions">
+          <button id="convertTrial" class="secondary-button" type="button">10件だけ試す</button>
+          <button id="convertAll" class="primary-button" type="button">すべて変換する</button>
+        </div>
+        <div id="conversionStatus" class="conversion-text" role="status"></div>
+        <ul id="convertedList" class="converted-list"></ul>
+      </section>
+
       <section id="editor" class="admin-card" hidden>
         <div class="editor-heading"><h2 id="editorTitle">取り込んだ内容を確認</h2><span id="editorHelp">保存前に内容を確認してください</span></div>
         <form id="recipeForm">

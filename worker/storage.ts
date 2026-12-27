@@ -5,6 +5,13 @@ import type { Env, Recipe } from "./types";
 const LEGACY_INDEX_KEY = "data/recipes.json";
 const LEGACY_CLAIM_KEY = "migrations/legacy-owner.json";
 
+export interface BackupComparison {
+  /** 控えにあるレシピの数 */
+  checked: number;
+  missing: string[];
+  changed: string[];
+}
+
 interface LegacyClaim {
   userId: string;
   claimedAt: string;
@@ -214,6 +221,43 @@ export async function saveStepAmounts(env: Env, userId: string, marked: Recipe):
   return true;
 }
 
+function stepAmountsBackupKey(userId: string): string {
+  return `${userPrefix(userId)}/backups/step-amounts.json`;
+}
+
+/** 一括で印を付ける前の一覧を控える。続きから再開しても、最初の控えを残す。 */
+export async function backUpBeforeStepAmounts(env: Env, userId: string): Promise<void> {
+  const recipes = await readRecipeIndex(env, userId) ?? [];
+  await env.RECIPES.put(stepAmountsBackupKey(userId), JSON.stringify(recipes, null, 2) + "\n", {
+    onlyIf: { etagDoesNotMatch: "*" },
+    httpMetadata: { contentType: "application/json; charset=utf-8" },
+  });
+}
+
+/** 控えたあとに、なくなったレシピと、印のほかが変わったレシピの名前を返す。 */
+export async function compareWithStepAmountsBackup(env: Env, userId: string): Promise<BackupComparison> {
+  const before = await readIndexAt(env.RECIPES, stepAmountsBackupKey(userId));
+  if (!before) throw new Error("変換前の控えが見つかりません");
+  const current = new Map((await readRecipeIndex(env, userId) ?? []).map((recipe) => [recipe.id, recipe]));
+  const kept = before.filter((recipe) => current.has(recipe.id));
+  return {
+    checked: before.length,
+    missing: before.filter((recipe) => !current.has(recipe.id)).map((recipe) => recipe.title),
+    changed: kept.filter((recipe) => contentWithoutAmounts(recipe) !== contentWithoutAmounts(current.get(recipe.id)!))
+      .map((recipe) => recipe.title),
+  };
+}
+
+/** 完全に削除したレシピは、控えにも残さない。 */
+async function removeFromStepAmountsBackup(env: Env, userId: string, recipeId: string): Promise<void> {
+  const key = stepAmountsBackupKey(userId);
+  const backup = await readIndexAt(env.RECIPES, key);
+  if (!backup?.some((recipe) => recipe.id === recipeId)) return;
+  await env.RECIPES.put(key, JSON.stringify(backup.filter((recipe) => recipe.id !== recipeId), null, 2) + "\n", {
+    httpMetadata: { contentType: "application/json; charset=utf-8" },
+  });
+}
+
 async function deletePrefix(bucket: R2Bucket, prefix: string): Promise<void> {
   let cursor: string | undefined;
   do {
@@ -229,6 +273,7 @@ export async function deleteRecipe(env: Env, userId: string, recipeId: string): 
   if (!current.some((recipe) => recipe.id === recipeId)) throw new Error("削除するレシピが見つかりません");
 
   const recipes = current.filter((recipe) => recipe.id !== recipeId);
+  await removeFromStepAmountsBackup(env, userId, recipeId);
   await deletePrefix(env.RECIPES, recipeHistoryPrefix(userId, recipeId));
   await env.RECIPES.delete(recipeObjectKey(userId, recipeId));
   await env.RECIPES.put(userIndexKey(userId), JSON.stringify(recipes, null, 2) + "\n", {
