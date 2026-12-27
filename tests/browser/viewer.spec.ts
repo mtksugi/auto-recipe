@@ -9,7 +9,13 @@ async function fillLongList(request: APIRequestContext): Promise<void> {
   }
 }
 
+// 読み込みが終わるまでは、押しても入力しても条件に反映されない。
+async function waitForList(page: Page): Promise<void> {
+  await expect(page.locator("#resultCount")).toContainText("件のレシピ");
+}
+
 async function openFilters(page: Page): Promise<void> {
+  await waitForList(page);
   await page.getByRole("button", { name: "カテゴリ・材料で絞り込む" }).click();
 }
 
@@ -280,6 +286,7 @@ test("カードをダブルクリックしても、押したレシピが開く",
 test("一覧にないレシピから戻ると、一覧の先頭を表示する", async ({ page, request }) => {
   await fillLongList(request);
   await page.goto("/");
+  await waitForList(page);
   await page.getByRole("searchbox").fill("和え物");
   await page.goto(`/?recipe=${gingerPork.id}`);
   await expect(page.locator("#recipeDetail h2")).toHaveText(gingerPork.title);
