@@ -288,9 +288,12 @@ async function reportCheck() {
   $("#recheckBackup").hidden = Boolean(check) && !interrupted;
 }
 
+function disableConversion(disabled) {
+  [$("#convertTrial"), $("#convertAll")].forEach((item) => { item.disabled = disabled; });
+}
+
 async function convert(button, trial) {
-  const buttons = [$("#convertTrial"), $("#convertAll")];
-  buttons.forEach((item) => { item.disabled = true; });
+  disableConversion(true);
   $("#recheckBackup").hidden = true;
   $("#convertedList").replaceChildren();
   try {
@@ -306,12 +309,12 @@ async function convert(button, trial) {
   } catch (error) {
     console.error(error);
     interrupted = true;
-    resultLines = ["変換が途中で止まりました。終わった分は保存しています。残りがあれば、もう一度押すと続きから変換します。"];
+    resultLines = ["変換が途中で止まりました。終わった分は保存しています。残りがあれば、変換のボタンをもう一度押すと続きから変換します。"];
   }
   // 応答だけが途切れて、変換は終わっていることもあるため、止まったときも照らし合わせる。
   await reportCheck();
   await showConversion().catch(console.error);
-  buttons.forEach((item) => { item.disabled = false; });
+  disableConversion(false);
   // 押したボタンがなくなったら、結果の文へ操作位置を移す。
   (button.offsetParent ? button : $("#conversionStatus")).focus();
 }
@@ -319,8 +322,10 @@ async function convert(button, trial) {
 $("#convertTrial").addEventListener("click", (event) => convert(event.currentTarget, true));
 $("#convertAll").addEventListener("click", (event) => convert(event.currentTarget, false));
 $("#recheckBackup").addEventListener("click", async () => {
+  disableConversion(true);
   await reportCheck();
   await showConversion().catch(console.error);
+  disableConversion(false);
   $("#conversionStatus").focus();
 });
 

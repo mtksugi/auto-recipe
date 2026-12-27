@@ -279,14 +279,41 @@ test("照らし合わせだけが失敗したら、もう一度確かめられ�
 });
 
 test("変換が途中で止まったら、続きから試せる", async ({ page }) => {
-  await page.route("**/api/step-amounts/convert", (route) => route.abort());
-  await page.route("**/api/step-amounts/check", (route) => route.fulfill({ json: { checked: 1, missing: [], changed: [] } }));
+  let unmarked = 1;
+  let online = false;
+  let finishCheck = () => {};
+  let checked = Promise.resolve();
+  await page.route("**/api/step-amounts", (route) => route.fulfill({ json: { unmarked } }));
+  await page.route("**/api/step-amounts/convert", async (route) => {
+    if (!online) return route.abort();
+    unmarked = 0;
+    await route.fulfill({ json: { converted: [{ id: "s", title: "架空の料理" }], failed: [] } });
+  });
+  await page.route("**/api/step-amounts/check", async (route) => {
+    await checked;
+    await route.fulfill({ json: { checked: 1, missing: [], changed: [] } });
+  });
   await page.goto("/admin.html");
   await page.getByRole("button", { name: "すべて変換する" }).click();
   await expect(page.locator("#conversionStatus")).toContainText("途中で止まりました");
   await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
-  await expect(page.getByRole("button", { name: "もう一度照らし合わせる" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "すべて変換する" })).toBeEnabled();
+  const recheck = page.getByRole("button", { name: "もう一度照らし合わせる" });
+  const convertAll = page.getByRole("button", { name: "すべて変換する" });
+  await expect(recheck).toBeVisible();
+  await expect(convertAll).toBeEnabled();
+
+  checked = new Promise((resolve) => { finishCheck = resolve; });
+  await recheck.click();
+  await expect(convertAll).toBeDisabled();
+  finishCheck();
+  await expect(convertAll).toBeEnabled();
+  await expect(recheck).toBeVisible();
+
+  online = true;
+  await convertAll.click();
+  await expect(page.locator("#conversionStatus")).toContainText("1件の手順に分量を添えました。");
+  await expect(convertAll).toBeHidden();
+  await expect(recheck).toBeHidden();
 });
 
 test("最後の応答だけが途切れても、控えと照らし合わせられる", async ({ page }) => {
