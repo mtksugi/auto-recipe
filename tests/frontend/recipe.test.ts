@@ -6,7 +6,6 @@ import {
   filterRecipes,
   parseNumber,
   resolveSelection,
-  safeHttpUrl,
   scaledAmount,
   scoreRecipe,
   uniqueValues,
@@ -94,9 +93,11 @@ describe("frontend recipe behavior", () => {
     expect(displayAmount({ amount: null, unit: null, scalable: false }, eggRecipe, 4)).toBe("適量");
   });
 
-  it("accepts only safe source URL schemes", () => {
-    expect(safeHttpUrl("https://example.com/recipe")).toBe("https://example.com/recipe");
-    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
-    expect(safeHttpUrl("not a url")).toBeNull();
+  it("finds recipes by the source after every other match", () => {
+    const source = { type: "url", url: "https://www.example.com/a", site: "豚肉キッチン", filename: null };
+    const other = { ...eggRecipe, source };
+    expect(scoreRecipe(other, "豚肉キッチン")).toBe(10);
+    expect(scoreRecipe(other, "example.com")).toBe(10);
+    expect(filterRecipes([other, porkRecipe], { query: "豚肉" })).toEqual([porkRecipe, other]);
   });
 });

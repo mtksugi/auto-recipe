@@ -1,6 +1,6 @@
+import { isYouTubeUrl } from "../web/js/sources.js";
 import type { Recipe } from "./types";
 
-const YOUTUBE_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"];
 const YOUTUBE_OEMBED_URL = "https://www.youtube.com/oembed";
 const CHANNEL_TIMEOUT_MS = 5_000;
 
@@ -14,10 +14,6 @@ export function shortSourceName(value: string | null | undefined): string | null
     .map((part) => part.replace(/\s+/g, " ").trim())
     .filter(Boolean);
   return short ?? name;
-}
-
-function isYouTubeUrl(url: string): boolean {
-  return URL.canParse(url) && YOUTUBE_HOSTS.includes(new URL(url).hostname);
 }
 
 // チャンネル名は補助情報のため、取得できなくてもレシピの取り込みは続ける。

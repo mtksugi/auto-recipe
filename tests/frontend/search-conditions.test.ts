@@ -12,7 +12,7 @@ function memoryStorage(initial: string | null = null) {
 describe("search conditions", () => {
   it("restores the saved conditions without saving anything else", () => {
     const storage = memoryStorage();
-    const conditions = { query: "うどん", category: "麺", mainIngredients: ["豚肉", "なす"] };
+    const conditions = { query: "うどん", category: "麺", mainIngredients: ["豚肉", "なす"], source: "example.com" };
     const state = { ...conditions, recipes: [{ title: "非公開" }] };
     saveConditions(storage, state);
     expect(loadConditions(storage)).toEqual(conditions);
@@ -20,7 +20,7 @@ describe("search conditions", () => {
   });
 
   it("reads conditions saved before several ingredients could be chosen, and ignores broken items", () => {
-    expect(loadConditions(memoryStorage('{"query":"","category":"","mainIngredients":["豚肉"]}')).mainIngredients).toEqual(["豚肉"]);
+    expect(loadConditions(memoryStorage('{"query":"","category":"","mainIngredients":["豚肉"]}'))).toEqual({ ...emptyConditions(), mainIngredients: ["豚肉"] });
     expect(loadConditions(memoryStorage('{"mainIngredients":["豚肉",1,"","豚肉"]}')).mainIngredients).toEqual(["豚肉"]);
   });
 
@@ -35,10 +35,10 @@ describe("search conditions", () => {
   });
 
   it("removes only the options that no recipe has", () => {
-    const conditions = { query: "うどん", category: "麺", mainIngredients: ["豚肉", "なす"] };
-    expect(dropMissingOptions(conditions, { categories: ["麺"], mainIngredients: ["なす"] }))
-      .toEqual({ query: "うどん", category: "麺", mainIngredients: ["なす"] });
-    expect(dropMissingOptions(conditions, { categories: [], mainIngredients: ["豚肉", "なす"] }))
-      .toEqual({ query: "うどん", category: "", mainIngredients: ["豚肉", "なす"] });
+    const conditions = { query: "うどん", category: "麺", mainIngredients: ["豚肉", "なす"], source: "example.com" };
+    expect(dropMissingOptions(conditions, { categories: ["麺"], mainIngredients: ["なす"], sources: ["example.com"] }))
+      .toEqual({ query: "うどん", category: "麺", mainIngredients: ["なす"], source: "example.com" });
+    expect(dropMissingOptions(conditions, { categories: [], mainIngredients: ["豚肉", "なす"], sources: [] }))
+      .toEqual({ query: "うどん", category: "", mainIngredients: ["豚肉", "なす"], source: "" });
   });
 });

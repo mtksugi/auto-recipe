@@ -1,5 +1,6 @@
 import { createIngredientIndex } from "./ingredients.js";
 import { normalize } from "./normalize.js";
+import { recipeSource } from "./sources.js";
 
 const EMPTY_INDEX = createIngredientIndex();
 
@@ -10,14 +11,9 @@ function ingredientTerms(items, index) {
   ]);
 }
 
-export function safeHttpUrl(value) {
-  if (!value) return null;
-  try {
-    const url = new URL(String(value));
-    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
+function sourceTerms(recipe) {
+  const { name, host } = recipeSource(recipe);
+  return [name, host].map(normalize);
 }
 
 export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
@@ -29,6 +25,7 @@ export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
   if (matches((recipe.categories ?? []).map(normalize))) return 60;
   if (matches(ingredientTerms(recipe.ingredients, index))) return 40;
   if (matches((recipe.tags ?? []).map(normalize))) return 20;
+  if (matches(sourceTerms(recipe))) return 10;
   return -1;
 }
 
@@ -40,6 +37,7 @@ export function filterRecipes(recipes, filters = {}, index = EMPTY_INDEX) {
     .filter(({ recipe, score }) => {
       if (query && score < 0) return false;
       if (filters.category && !(recipe.categories ?? []).includes(filters.category)) return false;
+      if (filters.source && recipeSource(recipe).key !== filters.source) return false;
       if (!mainIngredients.length) return true;
       const names = index.filterItems(recipe).map((item) => item.filterName);
       return mainIngredients.every((name) => names.includes(name));

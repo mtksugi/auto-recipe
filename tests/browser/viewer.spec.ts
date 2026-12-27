@@ -10,7 +10,7 @@ async function fillLongList(request: APIRequestContext): Promise<void> {
 }
 
 async function openFilters(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "カテゴリ・材料で絞り込む" }).click();
+  await page.getByRole("button", { name: "カテゴリ・材料・引用元で絞り込む" }).click();
 }
 
 test("検索と絞り込みを重ね、該当なしから条件を戻せる", async ({ page }) => {
@@ -501,4 +501,62 @@ test("材料をダブルクリックしても、隣の材料は選ばず、外�
   await expect(chosen).toHaveCount(3);
   await chosen.first().dblclick();
   await expect(chosen).toHaveCount(2);
+});
+
+test("引用元の名前を表示し、サイトならリンクにする", async ({ page }) => {
+  await page.goto(`/?recipe=${gingerPork.id}`);
+  const link = page.locator("#recipeDetail").getByRole("link", { name: "引用元：サンプルキッチン" });
+  await expect(link).toHaveAttribute("href", "https://www.example.com/ginger-pork");
+  await expect(link).toHaveAttribute("target", "_blank");
+
+  await page.goto("/?recipe=sample-eggplant");
+  await expect(page.getByText("引用元：なすの焼きびたし.pdf（ファイル）")).toBeVisible();
+});
+
+test("引用元がないレシピでは、引用元の行を出さない", async ({ page, request }) => {
+  await saveRecipe(request, importedRecipe);
+  await page.goto(`/?recipe=${importedRecipe.id}`);
+  await expect(page.locator("#recipeDetail h2")).toHaveText(importedRecipe.title);
+  await expect(page.locator(".source-line")).toHaveCount(0);
+});
+
+test("引用元で絞り込み、開き直しても条件が残り、外せる", async ({ page }) => {
+  await page.goto("/");
+  await openFilters(page);
+  const sources = page.locator("#sourceFilters").getByRole("button");
+  await expect(sources).toHaveText([/サンプルキッチン\s*2/, /URLなし\s*1/]);
+  await sources.first().click();
+  await expect(page.locator("#filterPanel")).toBeHidden();
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+
+  await page.reload();
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+  // ほかの引用元へ、条件を外さずに選び直せる。
+  await openFilters(page);
+  await sources.last().click();
+  await expect(page.locator(".recipe-card h3")).toHaveText(["なすの焼きびたし（架空）"]);
+
+  await page.getByRole("button", { name: "URLなしの絞り込みを外す" }).click();
+  await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");
+});
+
+test("引用元が多いときは一部だけを見せ、残りを開ける", async ({ page, request }) => {
+  for (let index = 0; index < 9; index += 1) {
+    await saveRecipe(request, { ...importedRecipe, id: `sample-site-${index}`, source: { type: "url", url: `https://site${index}.example/a`, site: null, filename: null } });
+  }
+  await page.goto("/");
+  await openFilters(page);
+  await expect(page.locator("[data-source]")).toHaveCount(8);
+  await page.getByRole("button", { name: "引用元のほか3種類を見る" }).click();
+  await expect(page.locator("[data-source]")).toHaveCount(11);
+  await expect(page.locator("[data-source]").nth(8)).toBeFocused();
+});
+
+test("食材リストを読めなくても、なくなった引用元の条件は外す", async ({ page }) => {
+  await page.addInitScript(`localStorage.setItem("searchConditions", '{"mainIngredients":[],"source":"gone.example"}')`);
+  await page.route("**/ingredients*", (route) => route.request().resourceType() === "fetch" ? route.abort() : route.continue());
+  await page.goto("/");
+  await expect(page.locator("#ingredientListNotice")).toBeVisible();
+  await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");
+  await expect(page.locator("#activeFilters").getByRole("button")).toHaveCount(0);
 });
