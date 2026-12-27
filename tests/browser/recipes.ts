@@ -38,6 +38,23 @@ export const gingerPork = recipe({
   main_ingredients: [{ name: "豚肉", reading: "ぶたにく", aliases: [], ingredient_refs: ["pork"] }],
 });
 
+export const markedStew = recipe({
+  id: "sample-marked-stew",
+  title: "印付きの煮物（架空）",
+  ingredients: [ingredient("water", "水", "200", "ml"), ingredient("soy", "しょうゆ", "3", "大さじ")],
+  steps: [
+    {
+      number: 1, text: "水を加えて沸騰させる。", ingredient_refs: ["water"], time_minutes: null,
+      amounts: [{ start: 0, text: "水", ingredient_refs: ["water"], use: "all", share: null }],
+    },
+    {
+      number: 2, text: "しょうゆ大さじ3とゆで汁50mlを加え、10分煮る。", ingredient_refs: ["soy"], time_minutes: 10,
+      amounts: [{ start: 4, text: "大さじ3", ingredient_refs: ["soy"], use: "written", share: null }],
+    },
+  ],
+  categories: ["主菜"],
+});
+
 const porkSoup = recipe({
   id: "sample-pork-soup",
   title: "具だくさん豚汁（架空）",

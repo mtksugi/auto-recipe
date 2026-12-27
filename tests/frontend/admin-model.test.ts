@@ -46,6 +46,15 @@ describe("admin editor model", () => {
     expect(updateStep(step, "弱火で炒める", 2)).toEqual({ ...step, text: "弱火で炒める", number: 2 });
   });
 
+  it("keeps step amount marks until the text changes", () => {
+    const amounts = [{ start: 0, text: "卵", ingredient_refs: ["egg"], use: "all", share: null }];
+    const step = { number: 1, text: "卵を炒める", ingredient_refs: ["egg"], time_minutes: null, amounts, amounts_off: true };
+    expect(updateStep(step, "卵を炒める", 2)).toEqual({ ...step, number: 2 });
+    expect(updateStep(step, "溶いた卵を炒める", 1)).toEqual({
+      number: 1, text: "溶いた卵を炒める", ingredient_refs: ["egg"], time_minutes: null, amounts_off: true,
+    });
+  });
+
   it("creates complete new ingredients and steps", () => {
     expect(updateIngredient(undefined, { name: "塩", amount: "", unit: "", scalable: false }, "ingredient_1")).toEqual({
       id: "ingredient_1", name: "塩", reading: "", aliases: [], amount: null, unit: null, scalable: false, section: null,
