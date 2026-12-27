@@ -24,8 +24,11 @@ test("検索と絞り込みを重ね、該当なしから条件を戻せる", as
   await page.locator("#categoryFilters").getByRole("button", { name: "汁物" }).click();
   await expect(page.locator(".recipe-card h3")).toHaveText(["具だくさん豚汁（架空）"]);
 
+  // 今の条件に合うレシピで使わない材料は、選択肢に出さない。
   await openFilters(page);
-  await page.locator("#ingredientFilters").getByRole("button", { name: "なす" }).click();
+  await expect(page.locator("#ingredientFilters").getByRole("button")).toHaveText([/豚肉/]);
+  await page.locator("#ingredientFilters").getByRole("button", { name: "豚肉" }).click();
+  await page.getByRole("searchbox").fill("なす");
   await expect(page.getByText("条件に合うレシピがありません。")).toBeVisible();
 
   await page.getByRole("button", { name: "検索条件をクリア" }).click();
@@ -144,6 +147,7 @@ test("開き直しても検索条件が残り、1つずつ外せる", async ({ p
   await page.locator("#categoryFilters").getByRole("button", { name: "汁物" }).click();
   await openFilters(page);
   await page.locator("#ingredientFilters").getByRole("button", { name: "豚肉" }).click();
+  await page.getByRole("button", { name: "閉じて1件を見る" }).click();
   await expect(page.locator("#filterPanel")).toBeHidden();
 
   await page.goto("about:blank");
@@ -366,4 +370,153 @@ test("一覧を読み込めないときは、理由を表示する", async ({ pa
   await page.route("**/data/recipes.json", (route) => route.fulfill({ status: 500 }));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "レシピを読み込めませんでした" })).toBeVisible();
+});
+
+const organizedList = {
+  groups: ["麺・ごはん・パン", "肉", "野菜・きのこ", "卵・豆腐・大豆", "魚介", "その他"],
+  entries: [
+    { spelling: "豚肉", name: "豚肉", filter_name: "豚肉", group: "肉" },
+    { spelling: "茄子", name: "なす", filter_name: "なす", group: "野菜・きのこ" },
+    { spelling: "ピーマン", name: "ピーマン", filter_name: "ピーマン", group: "野菜・きのこ" },
+  ],
+  unorganized: 0,
+};
+
+function withMain(id: string, title: string, ...names: string[]) {
+  return { ...importedRecipe, id, title, main_ingredients: names.map((name) => ({ name, reading: "", aliases: [], ingredient_refs: [] })) };
+}
+
+test("材料を続けて選ぶと、一緒に使うレシピと材料だけが残る", async ({ page }) => {
+  await page.route("**/api/ingredients", (route) => route.fulfill({ json: organizedList }));
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [
+    withMain("a", "肉巻き（架空）", "豚肉", "茄子"),
+    withMain("b", "みそ炒め（架空）", "豚肉", "ナス", "ピーマン"),
+    withMain("c", "角煮（架空）", "豚肉"),
+  ] }));
+  await page.goto("/");
+  await openFilters(page);
+  const options = page.locator("#ingredientFilters").getByRole("button");
+  await expect(page.locator("#ingredientFilters h3")).toHaveText(["肉", "野菜・きのこ"]);
+  await expect(options).toHaveText(["豚肉 3", "なす 2", "ピーマン 1"]);
+
+  await options.filter({ hasText: "豚肉" }).click();
+  await options.filter({ hasText: "なす" }).click();
+  await expect(options).toHaveText(["ピーマン 1"]);
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+
+  await page.reload();
+  await expect(page.locator("#activeFilters button")).toHaveText([/豚肉/, /なす/]);
+  await page.getByRole("button", { name: "豚肉の絞り込みを外す" }).click();
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+});
+
+test("種類の多い区分は、残りを開いて選べる", async ({ page }) => {
+  await page.route("**/data/recipes.json", (route) => route.fulfill({
+    json: Array.from({ length: 8 }, (_, index) => withMain(`r${index}`, `料理${index}（架空）`, `架空の食材${index}`)),
+  }));
+  await page.goto("/");
+  await openFilters(page);
+  const options = page.locator("#ingredientFilters").getByRole("button");
+  await expect(options).toHaveCount(6);
+  await page.getByRole("button", { name: "その他のほか3種類を見る" }).press("Enter");
+  await expect(options).toHaveCount(8);
+  await expect(options.nth(5)).toBeFocused();
+});
+
+test("食材名を整理すると、同じ食材が1つにまとまる", async ({ page }) => {
+  const list = (unorganized: number) => ({ ...organizedList, entries: unorganized ? [] : organizedList.entries, unorganized });
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [
+    withMain("a", "肉巻き（架空）", "茄子"), withMain("b", "焼きびたし（架空）", "なす"),
+  ] }));
+  await page.route("**/api/ingredients", (route) => route.fulfill({ json: list(2) }));
+  let attempts = 0;
+  await page.route("**/api/ingredients/organize", (route) => {
+    attempts += 1;
+    return attempts === 1 ? route.fulfill({ status: 400, json: { error: "busy" } }) : route.fulfill({ json: list(0) });
+  });
+  await page.goto("/");
+  await openFilters(page);
+  const options = page.locator("#ingredientFilters").getByRole("button");
+  await expect(options).toHaveCount(2);
+
+  await page.getByRole("button", { name: "食材名を整理する" }).click();
+  await expect(page.locator("#organizeStatus")).toContainText("途中で止まりました");
+  await page.getByRole("button", { name: "食材名を整理する" }).click();
+  await expect(page.locator("#organizeStatus")).toHaveText("食材名を整理しました。");
+  await expect(options).toHaveText(["なす 2"]);
+  await expect(page.locator("#organizeButton")).toBeHidden();
+});
+
+test("食材リストを読めないときは理由を示し、まとめた名前の条件も残す", async ({ page }) => {
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [withMain("a", "肉巻き（架空）", "茄子"), withMain("b", "角煮（架空）", "豚肉")] }));
+  await page.route("**/api/ingredients", (route) => route.fulfill({ json: organizedList }));
+  await page.goto("/");
+  await openFilters(page);
+  await page.locator("#ingredientFilters").getByRole("button", { name: "なす" }).click();
+  await expect(page.locator("#ingredientListNotice")).toBeHidden();
+
+  // 応答がないままでも、一覧は表示する。
+  await page.unroute("**/api/ingredients");
+  await page.route("**/api/ingredients", () => {});
+  await page.reload();
+  await expect(page.locator("#ingredientListNotice")).toBeVisible();
+  const remove = page.getByRole("button", { name: "なすの絞り込みを外す" });
+  await expect(remove).toBeVisible();
+
+  await page.unroute("**/api/ingredients");
+  await page.route("**/api/ingredients", (route) => route.fulfill({ json: organizedList }));
+  await page.reload();
+  await expect(page.locator(".recipe-card h3")).toHaveText(["肉巻き（架空）"]);
+  await remove.click();
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+});
+
+test("整理の途中でも、選んだ材料、操作の位置、開いたレシピと一覧の位置を保つ", async ({ page }) => {
+  const recipes = Array.from({ length: 20 }, (_, index) => withMain(`r${index}`, `なす料理${index}（架空）`, "茄子"));
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [...recipes, withMain("x", "角煮（架空）", "豚肉")] }));
+  await page.route("**/api/ingredients", (route) => route.fulfill({ json: { ...organizedList, entries: [], unorganized: 2 } }));
+  const finish: (() => void)[] = [];
+  await page.route("**/api/ingredients/organize", async (route) => {
+    await new Promise<void>((resolve) => { finish.push(resolve); });
+    const done = finish.length > 1;
+    await route.fulfill({ json: { ...organizedList, entries: organizedList.entries.slice(0, done ? 3 : 2), unorganized: done ? 0 : 1 } });
+  });
+  await page.goto("/");
+  await openFilters(page);
+  await page.locator("#ingredientFilters").getByRole("button", { name: "茄子" }).click();
+  const button = page.locator("#organizeButton");
+  await button.press("Enter");
+  await expect(button).toBeFocused();
+  await button.press("Enter");
+  await expect.poll(() => finish.length).toBe(1);
+  finish[0]();
+  await expect(page.locator("#organizeStatus")).toContainText("残り1件");
+  await expect(button).toBeFocused();
+  await expect(page.locator("#activeFilters button")).toHaveText([/なす/]);
+  await expect(page.locator("#resultCount")).toHaveText("20件のレシピ");
+
+  await page.locator(".recipe-card").nth(15).click();
+  const openedAt = await page.evaluate<number>("history.state.listScroll");
+  await expect.poll(() => finish.length).toBe(2);
+  finish[1]();
+  await expect(page.locator("#organizeStatus")).toHaveText("食材名を整理しました。");
+  await expect(page.locator("#recipeDetail h2")).toBeVisible();
+  expect(await page.evaluate<number>("history.state.listScroll")).toBe(openedAt);
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await expect(page.locator(".recipe-card.selected")).toBeInViewport();
+});
+
+test("材料をダブルクリックしても、隣の材料は選ばず、外さない", async ({ page }) => {
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [withMain("a", "炒め物（架空）", "架空の実", "架空の葉", "架空の根")] }));
+  await page.goto("/");
+  await openFilters(page);
+  const options = page.locator("#ingredientFilters").getByRole("button");
+  const chosen = page.locator("#activeFilters button");
+  await options.first().dblclick();
+  await expect(chosen).toHaveCount(1);
+  await options.first().click();
+  await options.first().click();
+  await expect(chosen).toHaveCount(3);
+  await chosen.first().dblclick();
+  await expect(chosen).toHaveCount(2);
 });

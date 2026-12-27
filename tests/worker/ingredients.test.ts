@@ -181,11 +181,75 @@ describe("organizing ingredients after a save", () => {
   });
 });
 
+describe("organizing saved recipes in bulk", () => {
+  async function organizeNext(env: Env): Promise<{ groups: string[]; entries: IngredientEntry[]; unorganized: number }> {
+    const response = await app.request("/api/ingredients/organize", { method: "POST" }, env);
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  function answerEverything(): void {
+    openAI.mockImplementation(async (_url, init) => {
+      const { input } = JSON.parse(String(init?.body)) as { input: [{ content: [{ text: string }] }] };
+      const { spellings } = JSON.parse(input[0].content[0].text.split("## 入力\n\n")[1]) as { spellings: string[] };
+      const entries = spellings.map((spelling) => ({ ...carrot, spelling, name: spelling, filter_name: spelling }));
+      return Response.json({ output_text: JSON.stringify({ entries }) });
+    });
+  }
+
+  function storedOnly(names: string[]): MemoryBucket {
+    const bucket = new MemoryBucket();
+    bucket.values.set("users/dev%3Aowner/data/recipes.json", JSON.stringify([recipeWith(...names)]));
+    return bucket;
+  }
+
+  it("counts unorganized names without calling OpenAI", async () => {
+    const response = await app.request("/api/ingredients", {}, environment(storedOnly(["人参", "ペンネ"])));
+    expect(await response.json()).toEqual({
+      groups: ["麺・ごはん・パン", "肉", "野菜・きのこ", "卵・豆腐・大豆", "魚介", "その他"],
+      entries: [],
+      unorganized: 2,
+    });
+    expect(openAI).not.toHaveBeenCalled();
+  });
+
+  it("organizes one batch at a time, continues from the rest, and leaves recipes unchanged", async () => {
+    const bucket = storedOnly(Array.from({ length: 50 }, (_, index) => `架空の食材${index}`));
+    const recipes = bucket.values.get("users/dev%3Aowner/data/recipes.json");
+    const env = environment(bucket);
+    answerEverything();
+
+    expect((await organizeNext(env)).unorganized).toBe(10);
+    expect((await organizeNext(env)).unorganized).toBe(0);
+    await organizeNext(env);
+
+    expect(openAI).toHaveBeenCalledTimes(2);
+    expect(bucket.values.get("users/dev%3Aowner/data/recipes.json")).toBe(recipes);
+  });
+
+  it("keeps finished batches when a later one fails", async () => {
+    const bucket = storedOnly(Array.from({ length: 50 }, (_, index) => `架空の食材${index}`));
+    const env = environment(bucket);
+    answerEverything();
+    await organizeNext(env);
+    openAI.mockRejectedValueOnce(new Error("network"));
+    expect((await app.request("/api/ingredients/organize", { method: "POST" }, env)).status).toBe(400);
+    expect(JSON.parse(bucket.values.get(LIST_KEY)!)).toHaveLength(40);
+  });
+
+  it("requires authentication", async () => {
+    const env = environment(storedOnly(["人参"]), { DEV_USER_ID: "" });
+    expect((await app.request("/api/ingredients", {}, env)).status).toBe(400);
+    expect((await app.request("/api/ingredients/organize", { method: "POST" }, env)).status).toBe(400);
+    expect(openAI).not.toHaveBeenCalled();
+  });
+});
+
 describe("ingredient list", () => {
   it("collects each trimmed spelling once", () => {
     const value = recipeWith("人参 ", "人参", "");
     value.main_ingredients = [{ name: "にんじん", reading: "", aliases: [], ingredient_refs: [] }];
-    expect(recipeSpellings(value)).toEqual(["にんじん", "人参"]);
+    expect(recipeSpellings([value, recipeWith("人参")])).toEqual(["にんじん", "人参"]);
   });
 
   it("ignores spellings that were not requested and blank names", () => {

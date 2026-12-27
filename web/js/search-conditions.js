@@ -1,7 +1,7 @@
 const STORAGE_KEY = "searchConditions";
 
 export function emptyConditions() {
-  return { query: "", category: "", mainIngredient: "" };
+  return { query: "", category: "", mainIngredients: [] };
 }
 
 function text(value) {
@@ -12,21 +12,20 @@ function text(value) {
 export function loadConditions(getStorage) {
   try {
     const saved = JSON.parse(getStorage().getItem(STORAGE_KEY));
-    // 主要材料は、複数選択に対応したときに保存済みの条件を読めるよう配列で保存する。
-    const [mainIngredient] = Array.isArray(saved?.mainIngredients) ? saved.mainIngredients : [];
-    return { query: text(saved?.query), category: text(saved?.category), mainIngredient: text(mainIngredient) };
+    const mainIngredients = Array.isArray(saved?.mainIngredients) ? saved.mainIngredients : [];
+    return {
+      query: text(saved?.query),
+      category: text(saved?.category),
+      mainIngredients: [...new Set(mainIngredients.map(text).filter(Boolean))],
+    };
   } catch {
     return emptyConditions();
   }
 }
 
-export function saveConditions(getStorage, { query, category, mainIngredient }) {
+export function saveConditions(getStorage, { query, category, mainIngredients }) {
   try {
-    getStorage().setItem(STORAGE_KEY, JSON.stringify({
-      query,
-      category,
-      mainIngredients: mainIngredient ? [mainIngredient] : [],
-    }));
+    getStorage().setItem(STORAGE_KEY, JSON.stringify({ query, category, mainIngredients }));
   } catch { /* 保存できない環境でも、検索と閲覧は続けられる。 */ }
 }
 
@@ -35,6 +34,6 @@ export function dropMissingOptions(conditions, { categories, mainIngredients }) 
   return {
     ...conditions,
     category: categories.includes(conditions.category) ? conditions.category : "",
-    mainIngredient: mainIngredients.includes(conditions.mainIngredient) ? conditions.mainIngredient : "",
+    mainIngredients: conditions.mainIngredients.filter((name) => mainIngredients.includes(name)),
   };
 }

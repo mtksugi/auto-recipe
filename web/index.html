@@ -30,6 +30,7 @@
           <button id="filterToggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="filterPanel">カテゴリ・材料で絞り込む</button>
           <div id="activeFilters" class="active-filters"></div>
         </div>
+        <p id="ingredientListNotice" class="list-notice" hidden>食材リストを読み込めませんでした。材料での絞り込みが正しく働かないことがあります。ページを読み込み直してください。</p>
         <div id="filterPanel" hidden>
           <div class="filter-group">
             <h2>カテゴリ</h2>
@@ -37,7 +38,11 @@
           </div>
           <div class="filter-group">
             <h2>主要材料</h2>
-            <div id="ingredientFilters" class="chips"></div>
+            <div id="ingredientOrganizer" class="ingredient-organizer" hidden>
+              <p id="organizeStatus" role="status"></p>
+              <button id="organizeButton" class="filter-toggle" type="button">食材名を整理する</button>
+            </div>
+            <div id="ingredientFilters" class="ingredient-filters"></div>
           </div>
         </div>
         <p id="resultCount" class="result-count"></p>

@@ -1,23 +1,13 @@
-export function normalize(value) {
-  return String(value ?? "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[ァ-ン]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0x60))
-    .replace(/\s/g, "");
-}
+import { createIngredientIndex } from "./ingredients.js";
+import { normalize } from "./normalize.js";
 
-function allMainIngredientTerms(recipe) {
-  return (recipe.main_ingredients ?? []).flatMap((item) => [item.name, item.reading, ...(item.aliases ?? [])]);
-}
+const EMPTY_INDEX = createIngredientIndex();
 
-function allIngredientTerms(recipe) {
-  return (recipe.ingredients ?? []).flatMap((item) => [item.name, item.reading, ...(item.aliases ?? [])]);
-}
-
-export function canonicalMainIngredient(value) {
-  const key = normalize(value);
-  if (["なす", "茄子", "ナス"].map(normalize).includes(key)) return "なす";
-  return value;
+function ingredientTerms(items, index) {
+  return (items ?? []).flatMap((item) => [
+    ...[item.name, item.reading, ...(item.aliases ?? [])].map(normalize),
+    ...index.searchTerms(item.name),
+  ]);
 }
 
 export function safeHttpUrl(value) {
@@ -30,42 +20,29 @@ export function safeHttpUrl(value) {
   }
 }
 
-function searchableTerms(recipe) {
-  return [
-    recipe.title,
-    recipe.title_reading,
-    ...(recipe.tags ?? []),
-    ...(recipe.categories ?? []),
-    ...allMainIngredientTerms(recipe),
-    ...allIngredientTerms(recipe),
-  ].map(normalize);
-}
-
-export function scoreRecipe(recipe, query) {
+export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
   if (!query) return 0;
-  const q = normalize(query);
-  const title = [recipe.title, recipe.title_reading].map(normalize);
-  const main = allMainIngredientTerms(recipe).map(normalize);
-  const categories = (recipe.categories ?? []).map(normalize);
-  const ingredients = allIngredientTerms(recipe).map(normalize);
-  if (title.some((term) => term.includes(q))) return 100;
-  if (main.some((term) => term.includes(q))) return 80;
-  if (categories.some((term) => term.includes(q))) return 60;
-  if (ingredients.some((term) => term.includes(q))) return 40;
-  if (searchableTerms(recipe).some((term) => term.includes(q))) return 20;
+  const queries = index.queryTerms(query);
+  const matches = (terms) => terms.some((term) => queries.some((q) => term.includes(q)));
+  if (matches([recipe.title, recipe.title_reading].map(normalize))) return 100;
+  if (matches(ingredientTerms(recipe.main_ingredients, index))) return 80;
+  if (matches((recipe.categories ?? []).map(normalize))) return 60;
+  if (matches(ingredientTerms(recipe.ingredients, index))) return 40;
+  if (matches((recipe.tags ?? []).map(normalize))) return 20;
   return -1;
 }
 
-export function filterRecipes(recipes, filters = {}) {
+export function filterRecipes(recipes, filters = {}, index = EMPTY_INDEX) {
   const query = normalize(filters.query);
+  const mainIngredients = filters.mainIngredients ?? [];
   return recipes
-    .map((recipe) => ({ recipe, score: scoreRecipe(recipe, query) }))
+    .map((recipe) => ({ recipe, score: scoreRecipe(recipe, query, index) }))
     .filter(({ recipe, score }) => {
-      const queryMatches = !query || score >= 0;
-      const categoryMatches = !filters.category || (recipe.categories ?? []).includes(filters.category);
-      const ingredientMatches = !filters.mainIngredient || allMainIngredientTerms(recipe)
-        .some((term) => canonicalMainIngredient(term) === filters.mainIngredient);
-      return queryMatches && categoryMatches && ingredientMatches;
+      if (query && score < 0) return false;
+      if (filters.category && !(recipe.categories ?? []).includes(filters.category)) return false;
+      if (!mainIngredients.length) return true;
+      const names = index.filterItems(recipe).map((item) => item.filterName);
+      return mainIngredients.every((name) => names.includes(name));
     })
     .sort((a, b) => b.score - a.score || a.recipe.title.localeCompare(b.recipe.title, "ja"))
     .map(({ recipe }) => recipe);
