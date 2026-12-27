@@ -3,7 +3,7 @@
 ## Workflow
 
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) for every change, including who reviews it and how stored recipe data may change.
-- After changing code, have an agent that did not write the change review it. Finish the review and address its findings before merging or reporting completion.
+- After any change (code, configuration, prompts, schemas, or documentation), have an agent that did not write it review it. Finish the review and address its findings before merging or reporting completion.
 - Merging to `main` deploys to production. Check "マージの判断" in CONTRIBUTING.md for changes that need the owner's approval first.
 - Read [docs/UI.md](docs/UI.md) before changing a screen.
 
