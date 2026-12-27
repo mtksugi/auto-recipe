@@ -58,14 +58,19 @@ const NOT_USED_BEFORE = /分量外の$/;
 // 「水分が足りなければ水を足す」は、その場の加減で、取り分けた分ではない。
 const ONLY_IF_NEEDED = /(?:足り(?:な|ず)|必要(?:なら|であれば|に応じ)|よう(?:なら|であれば))[^。、を]*、?[^。、を]*$/;
 
-// 「皮をむく」「水で戻す」「1cm幅に切る」のように、材料の全部に下ごしらえをする動作が続くか。「薄切りの豚肉に」「刻んだパセリと」は、ほかの材料の説明。
+// 「皮をむく」「水で戻す」「1cm幅に切る」のように、材料の全部に下ごしらえをする動作が続くか。
+// 「刻んだパセリと」「洗ったなすに」はほかの材料の説明、「飾り用に」「3cm切り」は一部のことなので、動作の前に置ける語を限る。
 const LIST = "(?:[、・と][^、・。をは]{1,12}){0,4}";
 const LISTED_WITH = new RegExp(`^${LIST}`);
-const CLEANED = new RegExp("^の(?!一部|半|[\\d０-９])[^。、をにで]{0,16}(?:皮|筋|水気|へた|ヘタ|種|わた)"
-  + `|^${LIST}(?:を|は、?)(?:皮を|筋を|(?:よく|流水で|水で)?洗[いうっ]|(?:水|湯|ぬるま湯)[でに](?:(?:浸し|漬け|つけ)て)?(?:戻|もど)|(?:室温|常温)に|解凍)`);
-const PORTION = "だけ|半[分量](?!に)|ひとかけ|[\\d０-９]\\s*(?:(?:cm|センチ)?分|g)";
-const CUT = new RegExp(`^${LIST}(?:を|は、?)(?![^。、]{0,12}(?:${PORTION}))[^。、をて]{0,12}`
-  + "(?:切(?:る(?!よう)|って|り(?:分け|そろえ|[、。]|$))|切りに(?:する|し(?!た)|[、。]|$)|刻(?:む|んで|み(?:[、。]|$))|すりおろ(?:す|し(?!た)))");
+const OBJECT = `^${LIST}(?:を|は、?)`;
+const DOES = "(?:す|し(?!た|ておいた|てある))";
+const CLEANED = new RegExp("^の(?!一部|半|[\\d０-９])[^。、をにで葉]{0,16}(?:皮|筋|水気|へた|ヘタ|種|わた)[をは]"
+  + `|${OBJECT}(?:皮を(?:む[きく]|むいて(?!おいた|ある))|筋を(?:取[りる]|取って(?!おいた|ある))|(?:よく|流水で|水で)?洗(?:[いう]|って(?!おいた|ある))`
+  + `|(?:水|湯|ぬるま湯)[でに](?:(?:浸し|漬け|つけ)て)?(?:戻|もど)${DOES}|(?:室温|常温)に(?:(?:戻|もど|出)${DOES}|[お置][きく])|解凍(?:する|し(?!た|ておいた|てある)))`);
+const SIZE = "(?:(?:厚さ|幅|長さ)?[\\d０-９.．〜～~/／]+\\s*(?:cm|mm|センチ|ミリ)(?:幅|角|厚さ?|長さ|四方|大)?(?:ほど|くらい|程度)?(?:の[^。、を]{1,8})?|(?:食べやす|一口|ひと口|ひとくち)[^。、を]{0,6}|半分|[\\d０-９]+(?:つ|等分))に";
+const MANNER = `(?:${SIZE}|[縦横]に?|斜めに?|細かく|粗く|粗めに|薄く|ざっくり|ざっと){0,3}`;
+const CUT = new RegExp(`${OBJECT}${MANNER}(?:切(?:る(?!よう)|って(?!おいた|ある)|り(?:分け(?!た)|そろえ(?!た)|[、。]|$))`
+  + `|[^。、をにで\\d０-９半量数枚本個少]{1,7}切りに(?:する|し(?!た|ておいた|てある)|[、。]|$)|刻(?:む|んで(?!おいた|ある)|み(?:[、。]|$))|すりおろ${DOES})`);
 // さじや重さで量る材料は、下ごしらえのほかで分けて使うことがある。「4本」「10枚」は、1つずつ扱う手順と見分けられない。
 const POURED = /大さじ|小さじ|カップ|cc|m[lL]|ｍｌ|㎖/;
 const MEASURED = new RegExp(`大さじ|小さじ|(?:${UNITS})(?![a-zA-Z])`);
@@ -130,7 +135,7 @@ function sameIngredients(a: LocatedMention, b: LocatedMention): boolean {
 function preparedAlone(before: string, after: string): boolean {
   const inBowl = /(?:^|[。、])(?:別の|大きめの|大きな|小さめの|耐熱)?(?:ボウル|ボール|容器|器)に[^。にへ]*$/.test(before);
   if (inBowl && /^を?入れて?、?/.test(after)) return PREPARED.test(after.replace(/^を?入れて?、?/, ""));
-  return PREPARED.test(after) && (inBowl || !/[にへ][^。]*$/.test(before));
+  return PREPARED.test(after) && (inBowl || !/(?<![先次間])[にへ][^。、]*$/.test(before));
 }
 
 /**
@@ -225,25 +230,27 @@ function countedMentions(
     const unlabeled = rest || PORTION_BEFORE.test(lead) || alreadyTold(mention, kept, after, ingredients, written) || (!single && sharesName(mention, bare, ingredients, mentions));
     counted.push({ ...mention, ingredient_ids: kept, unlabeled, whole: [] });
   }
-  settleDivided(ingredients, texts, counted, written);
+  settleDivided(ingredients, texts, mentions, counted, written);
   return counted;
 }
 
-/** 同じ見出しの材料がすべて、ほかの見出しの材料を交えずに、同じ文に並んでいるか。 */
+/** 同じ見出しの材料をすべて、ほかの見出しの材料を交えずに、1つの文で混ぜ合わせているか。 */
 function mixesSection(
   ingredients: Map<string, Ingredient>,
   texts: Map<number, string>,
-  counted: CountedMention[],
-  first: CountedMention,
+  mentions: LocatedMention[],
+  first: LocatedMention,
   item: Ingredient,
 ): boolean {
   if (!item.section) return false;
   const text = texts.get(first.step) ?? "";
   const sentence = (start: number) => text.slice(0, start).split("。").length;
-  const listed = new Set(counted.filter((other) => other.step === first.step && sentence(other.start) === sentence(first.start))
-    .flatMap((other) => other.ingredient_ids));
+  // すでに下ごしらえをした材料も、一緒に混ぜていればほかの材料とみなす。
+  const together = mentions.filter((other) => other.step === first.step && sentence(other.start) === sentence(first.start));
+  const listed = new Set(together.flatMap((other) => other.ingredient_ids));
   const members = [...ingredients.values()].filter(({ section }) => section === item.section);
-  return members.length > 1 && listed.size === members.length && members.every(({ id }) => listed.has(id));
+  return members.length > 1 && listed.size === members.length && members.every(({ id }) => listed.has(id))
+    && preparedAlone(text.slice(0, together[0].start), text.slice(first.start + first.phrase.length).replace(LISTED_WITH, ""));
 }
 
 /**
@@ -253,6 +260,7 @@ function mixesSection(
 function settleDivided(
   ingredients: Map<string, Ingredient>,
   texts: Map<number, string>,
+  mentions: LocatedMention[],
   counted: CountedMention[],
   written: WrittenAmount[],
 ): void {
@@ -266,9 +274,8 @@ function settleDivided(
     const text = texts.get(first.step) ?? "";
     const after = text.slice(first.start + first.phrase.length);
     const partial = written.filter((amount) => amount.id === id && !isFullAmount(amount.text, item));
-    const heading = first.ingredient_ids.length > 1 && item.section && (first.phrase.includes(item.section) || item.section.includes(first.phrase));
-    const sauce = !partial.length && (heading || (mixesSection(ingredients, texts, counted, first, item)
-      && preparedAlone(text.slice(0, first.start), after.replace(LISTED_WITH, ""))));
+    const heading = !/^の(?:一部|半)/.test(after) && first.ingredient_ids.length > 1 && item.section && (first.phrase.includes(item.section) || item.section.includes(first.phrase));
+    const sauce = !partial.length && (heading || mixesSection(ingredients, texts, mentions, first, item));
     const saidRest = later.some((mention) => mention.unlabeled || REST_PREFIX.test(mention.phrase));
     // 「塩こしょう」が、別に載っている「塩」と「こしょう」を指すのか、材料の「塩こしょう」を指すのか分からない。
     const overlaps = [...ingredients.values()].some((other) => !known.has(other.id) && other.name !== item.name && item.name.includes(other.name));

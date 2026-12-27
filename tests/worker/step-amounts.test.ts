@@ -178,6 +178,33 @@ describe("turning the answer into marks", () => {
       .toEqual(["鍋に★の材料（塩小さじ1、酒大さじ2）を加えて煮る。", "塩を加える。"]);
   });
 
+  it.each([
+    "粉チーズを洗ったなすにまぶす。", "粉チーズを常温に戻した鶏肉にまぶす。", "粉チーズを刻んでおいたパセリと混ぜる。", "粉チーズを1/3すりおろす。",
+    "粉チーズを3cm切り、すりおろす。", "粉チーズは飾り用に薄切りにする。", "粉チーズは少しすりおろす。",
+  ])("does not take a part or another ingredient for all of it: %s", (text) => {
+    expect(shown(marked(recipeWith(seasonings, text, "粉チーズを加える。"), twice("粉チーズ")))[1]).toBe("粉チーズ（残り全部）を加える。");
+  });
+
+  it.each(["人参を2cm角に切る。", "人参を縦半分に切る。", "人参と酒を洗う。", "人参は食べやすい大きさに切る。", "人参を細かく刻み、炒める。"])(
+    "shows the full amount where all of it is cut or washed: %s", (text) => {
+      expect(shown(marked(recipeWith(seasonings, text, "人参を加える。"), twice("人参")))).toEqual([text.replace("人参", "人参（2本）"), "人参を加える。"]);
+    });
+
+  it("does not take food prepared earlier for a part of the sauce", () => {
+    const value = recipeWith(seasonings, "人参を切る。", "ボウルに人参、塩、酒を入れて混ぜる。", "塩をふる。");
+    value.ingredients = value.ingredients.map((item) => ({ ...item, section: ["塩", "酒"].includes(item.name) ? "ソース" : "具" }));
+    expect(shown(marked(value, [mention(1, "人参"), mention(2, "人参", { role: "again" }), mention(2, "塩"), mention(2, "酒"), mention(3, "塩", again)])))
+      .toEqual(["人参（2本）を切る。", "ボウルに人参、塩（小さじ1の一部）、酒（大さじ2）を入れて混ぜる。", "塩（残り全部）をふる。"]);
+  });
+
+  it("keeps the amounts of a sauce prepared after an unrelated に", () => {
+    const a = (step: number, more = {}) => mention(step, "A", { ingredient_ids: ["塩", "酒"], ...more });
+    for (const lead of ["先に、", "先に", "鍋に湯をわかし、"]) {
+      expect(shown(marked(recipeWith(seasonings, `${lead}Aを混ぜ合わせる。`, "残りのAをかける。"), [a(1), a(2, again)])))
+        .toEqual([`${lead}A（塩小さじ1、酒大さじ2）を混ぜ合わせる。`, "残りのAをかける。"]);
+    }
+  });
+
   it("keeps a stated share after all of it is trimmed", () => {
     const share = mention(2, "人参の半量", { ingredient_ids: ["人参"], share: "1/2", role: "add_more" });
     expect(shown(marked(recipeWith(seasonings, "人参の皮をむく。", "人参の半量を加える。"), [mention(1, "人参"), share])))
