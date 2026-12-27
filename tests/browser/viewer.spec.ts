@@ -1,5 +1,13 @@
-import { expect, test } from "./fixtures";
-import { gingerPork } from "./recipes";
+import type { APIRequestContext } from "@playwright/test";
+import { expect, saveRecipe, test } from "./fixtures";
+import { gingerPork, importedRecipe } from "./recipes";
+
+// 一覧が画面より長くないと、画面を移動しなくても詳細や一覧の先頭が見えてしまう。
+async function fillLongList(request: APIRequestContext): Promise<void> {
+  for (let index = 0; index < 10; index += 1) {
+    await saveRecipe(request, { ...importedRecipe, id: `sample-long-list-${index}`, title: `和え物${index}（架空）` });
+  }
+}
 
 test("検索と絞り込みを重ね、該当なしから条件を戻せる", async ({ page }) => {
   await page.goto("/");
@@ -19,12 +27,14 @@ test("検索と絞り込みを重ね、該当なしから条件を戻せる", as
   await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");
 });
 
-test("詳細を開き、ブラウザの戻る・進むで表示を行き来できる", async ({ page }) => {
+test("詳細を開き、ブラウザの戻る・進むで表示を行き来できる", async ({ page, request }) => {
+  await fillLongList(request);
   await page.goto("/");
   const detail = page.locator("#recipeDetail");
   await page.locator(".recipe-card", { hasText: gingerPork.title }).click();
 
-  await expect(detail.getByRole("heading", { name: gingerPork.title })).toBeVisible();
+  // スマートフォンでは詳細が一覧の下にあるため、画面内まで移動することも確かめる。
+  await expect(detail.getByRole("heading", { name: gingerPork.title })).toBeInViewport();
   await expect(detail.locator(".step-list li")).toHaveText([/玉ねぎを切る。/, /豚肉と焼く。/]);
   await expect(page).toHaveURL(`/?recipe=${gingerPork.id}`);
 
@@ -36,7 +46,8 @@ test("詳細を開き、ブラウザの戻る・進むで表示を行き来で�
   await expect(detail.getByRole("heading", { name: gingerPork.title })).toBeVisible();
 });
 
-test("詳細のボタンから一覧へ戻れる", async ({ page }) => {
+test("詳細のボタンから一覧の先頭へ戻れる", async ({ page, request }) => {
+  await fillLongList(request);
   await page.goto(`/?recipe=${gingerPork.id}`);
   await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
 

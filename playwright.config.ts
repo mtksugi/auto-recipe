@@ -22,7 +22,8 @@ export default defineConfig({
   ],
   webServer: {
     // 開発用や本番の保存先とは別の、毎回空にする手元の保存先を使う。
-    command: `rm -rf ${stateDirectory} && wrangler dev --port ${port} --persist-to ${stateDirectory} --var DEV_USER_ID:browser-test`,
+    // --env-fileは、手元の.dev.varsにあるAPIキーを読み込ませないために指定する。
+    command: `rm -rf ${stateDirectory} && wrangler dev --port ${port} --persist-to ${stateDirectory} --env-file tests/browser/empty.env --var DEV_USER_ID:browser-test`,
     url: `http://localhost:${port}/`,
     reuseExistingServer: false,
   },
