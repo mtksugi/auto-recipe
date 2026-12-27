@@ -34,7 +34,7 @@ type WrittenAmount = Located & { text: string; id: string };
 const ADDED = /^(?:[、と][^。、]{1,12})*を[^。、]{0,8}(?:加え(?!た)|入れ(?!た)|かけ(?!た)|ふる|ふり|振り|回し|たら|熱し|ひき|ひく|溶き入れ|からめ)/;
 
 // 「Aを混ぜ合わせる」のように、全量を用意するだけの動作が続くか。
-const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶|作)/;
+const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶(?!き入れ|き加え)|作)/;
 
 function locate(text: string, part: string, occurrence: number): number {
   let start = -1;
@@ -81,6 +81,17 @@ function locatedMentions(recipe: Recipe, texts: Map<number, string>, answer: Ste
   return located.sort(inOrder);
 }
 
+/** 「しょうゆと酒」のように、材料の名前を並べただけの語か。「水溶き片栗粉」や「みそマヨネーズ」は、混ぜたものを指す。 */
+function listsNames(phrase: string, names: string[]): boolean {
+  if (!names.every((name) => phrase.includes(name))) return false;
+  const others = [...names].sort((a, b) => b.length - a.length).reduce((text, name) => text.replace(name, ""), phrase);
+  return /^[とや、・\s]+$/.test(others);
+}
+
+function sameIngredients(a: LocatedMention, b: LocatedMention): boolean {
+  return a.ingredient_ids.length === b.ingredient_ids.length && a.ingredient_ids.every((id) => b.ingredient_ids.includes(id));
+}
+
 /**
  * 「残りのA」の前の「A」は、全量を用意したのか、一部を取り分けて使ったのかを文から見分けきれない。
  * 誤った量を示さないよう、全量と分かるときを除いて、前の「A」に添えるのをやめる。
@@ -93,12 +104,14 @@ function hideUnclearAmounts(
   counted: CountedMention[],
 ): void {
   const sameGroup = (other: LocatedMention) => inOrder(other, rest) < 0 && other.ingredient_ids.length > 1
-    && (other.phrase.includes(name) || name.includes(other.phrase));
+    && (other.phrase.includes(name) || name.includes(other.phrase) || sameIngredients(other, rest));
   // 「Aの半量」と書かれていれば、その前の「A」は全量。
   if (mentions.some((other) => sameGroup(other) && other.share)) return;
   for (const before of counted.filter(sameGroup)) {
-    const after = (texts.get(before.step) ?? "").slice(before.start + before.phrase.length);
-    before.unlabeled ||= !PREPARED.test(after);
+    const text = texts.get(before.step) ?? "";
+    // 「ひき肉にAを混ぜ」は、ほかの材料に加えるだけなので、全量とは限らない。
+    const intoOther = /[にへ]$/.test(text.slice(0, before.start));
+    before.unlabeled ||= intoOther || !PREPARED.test(text.slice(before.start + before.phrase.length));
   }
 }
 
@@ -121,7 +134,7 @@ function countedMentions(
     const previousStep = (id: string) => Math.max(
       lastStep.get(id) ?? 0, ...amountsOf(id).filter(({ step }) => step < mention.step).map(({ step }) => step));
     // 「残りのしょうゆと酒」のように材料の名前で指すときは、1つの材料と同じく、取り分けた残りとみなす。
-    const named = mention.ingredient_ids.every((id) => bare.includes(ingredients.get(id)!.name));
+    const named = listsNames(bare, mention.ingredient_ids.map((id) => ingredients.get(id)!.name));
     const usedAll = mention.ingredient_ids.every((id) => previousStep(id) > 0);
     const rest = saysRest && usedAll && (single || named);
     if (saysRest && usedAll && !rest) hideUnclearAmounts(mention, bare, texts, mentions, counted);
@@ -135,8 +148,8 @@ function countedMentions(
       const mixture = bare !== item.name && bare.startsWith(item.name) && /[液汁地種]$/.test(bare);
       if (!single) return rest;
       if (mixture) return false;
-      // さじで量る調味料は、別の手順で「しょうゆを加え」と出てきたら追加とみなす。同じ手順なら、前の動作の言い直しとみなす。
-      return mention.role === "add_more" || rest || (previous !== mention.step && added && /大さじ|小さじ/.test(item.unit ?? ""));
+      // さじで量る調味料は、別の手順で「しょうゆを加え」と出てきたら追加とみなす。同じ手順や「溶かしたバター」のような言い方なら、前の動作の言い直しとみなす。
+      return mention.role === "add_more" || rest || (previous !== mention.step && added && !/[ただ]$/.test(text.slice(0, mention.start)) && /大さじ|小さじ/.test(item.unit ?? ""));
     });
     if (!kept.length) continue;
     for (const id of kept) lastStep.set(id, mention.step);

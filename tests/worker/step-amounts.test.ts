@@ -76,6 +76,14 @@ describe("turning the answer into marks", () => {
       [`${soy}と酒（大さじ2）を混ぜる。`, "残りのたれをかける。"]],
     ["adds only the ingredients not used yet", ["しょうゆをもみ込む。", "残りの調味料を加える。"], [mention(1, "しょうゆ"), group(2, "調味料", later)],
       [`${soy}をもみ込む。`, "残りの調味料（酒大さじ2）を加える。"]],
+    ["hides amounts mixed into another ingredient", ["ひき肉にAを混ぜる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["ひき肉にAを混ぜる。", "残りのAをかける。"]],
+    ["matches another name of the same group", ["Aを肉にもみ込む。", "残りのたれをかける。"], [group(1, "A"), group(2, "たれ", later)],
+      ["Aを肉にもみ込む。", "残りのたれをかける。"]],
+    ["keeps the amounts of a mixture named after its ingredients", ["しょうゆと酒を混ぜる。", "残りの酒しょうゆをかける。"],
+      [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "酒しょうゆ", later)], [`${soy}と酒（大さじ2）を混ぜる。`, "残りの酒しょうゆをかける。"]],
+    ["does not add a prepared seasoning again", ["酒を煮切る。", "煮切った酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
+      ["酒（大さじ2）を煮切る。", "煮切った酒を加える。"]],
   ])("%s", (_case, texts, mentions, expected) => {
     expect(shown(marked(recipeWith(sauce, ...texts), mentions))).toEqual(expected);
   });
