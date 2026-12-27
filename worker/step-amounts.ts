@@ -39,30 +39,33 @@ const REST_BEFORE = new RegExp(`(?:${REST})$`);
 const REST_PREFIX = new RegExp(`^(?:${REST})`);
 
 // 「Aを混ぜ合わせる」のように、全量を用意するだけの動作が続くか。
-const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶(?!き入れ|き加え)|作)/;
+const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶(?!き入れ|き加え|か)|作)/;
 
 // 「塩少々」「ごま油 大さじ1」「塩、こしょう各少々」のように、すぐあとに分量が書かれているか。「少量の水」は次の材料の分量。
 const AMOUNT_WORD = "少々|少し(?!ず)|少量(?!の)|適量(?!の)|適宜|軽く|多め|たっぷり|お?好みで|[ひふ一二][とた]?つまみ";
 const SPOON = "大さじ|小さじ|カップ";
 const WRITTEN_NEXT = new RegExp(
   `^(?:(?:[、・と][^、・。（]{1,12}){0,3}|を)各(?:半量|${AMOUNT_WORD}|${SPOON}|\\d)`
-  + `|^を(?:少々|少し(?!ず)|少量(?!の)|適量(?!の)|適宜|半量(?!ずつ)|(?:${SPOON})\\s*[\\d０-９半])`
+  + `|^を(?:少々|少し(?!ず)|少量(?!の)|適量(?!の)|適宜|半量(?!ずつ)|[ひふ一二][とた]?つまみ|(?:${SPOON})\\s*[\\d０-９半])`
   + `|^[\\s（(]*(?:約|正味|大|中|小(?!さじ))?(?:${AMOUNT_WORD}|[一二三四五六七八九十]+[個本枚つ片束]|(?:${SPOON})\\s*半`
   + `|(?:${SPOON})?\\s*[\\d０-９¼-¾⅐-⅞](?![\\d.．〜～~-]*\\s*(?:cm|mm|センチ|ミリ|等分|分(?!の)|秒|時間|度|℃|W)))`
   + `|^の[^。、と]{0,20}(?:各|大さじ|小さじ)[^。、と]*[\\d０-９]`,
 );
-const PORTION_BEFORE = /半[量分]の$/;
+const PORTION_BEFORE = /(?:半[量分]|少々|少量|適量|ひとつまみ|(?:大さじ|小さじ|カップ)\s*[\d０-９/／と½]+)の$/;
 // 「ごま油以外の調味料」「水が残っていないか」「塩（分量外）」は、その材料を使う箇所ではない。
 const NOT_USED = /^(?:以外|を除|分?が残|[（(]分量外)/;
 const NOT_USED_BEFORE = /分量外の$/;
 // 「水分が足りなければ水を足す」は、その場の加減で、取り分けた分ではない。
 const ONLY_IF_NEEDED = /(?:足り(?:な|ず)|必要(?:なら|であれば|に応じ)|よう(?:なら|であれば))[^。、を]*、?[^。、を]*$/;
 
-// 「皮をむく」「水で戻す」「1cm幅に切る」のように、材料の全部に下ごしらえをする動作が続くか。「切り身に」「ゆでた麺に」は、ほかの材料に使う動作。
-const LIST = "^(?:[、・と][^、・。をは]{1,12}){0,4}";
-const LISTED_WITH = new RegExp(LIST);
-const CLEANED = new RegExp(`${LIST}(?:の(?!一部|半|[\\d０-９])[^。、をにで]{0,16}(?:皮|筋|水気|へた|ヘタ|種|わた)|(?:を|は、?)(?:皮を|筋を|(?:よく|流水で|水で)?洗[いうっ]|(?:水|湯|ぬるま湯)[でに](?:(?:浸し|漬け|つけ)て)?(?:戻|もど)|(?:室温|常温)に|解凍))`);
-const CUT = new RegExp(`${LIST}(?:を|は、?)[^。、をて]{0,12}(?:切[らりるっ](?!身)|刻[まみむん]|切りに|すりおろ[しす])`);
+// 「皮をむく」「水で戻す」「1cm幅に切る」のように、材料の全部に下ごしらえをする動作が続くか。「薄切りの豚肉に」「刻んだパセリと」は、ほかの材料の説明。
+const LIST = "(?:[、・と][^、・。をは]{1,12}){0,4}";
+const LISTED_WITH = new RegExp(`^${LIST}`);
+const CLEANED = new RegExp("^の(?!一部|半|[\\d０-９])[^。、をにで]{0,16}(?:皮|筋|水気|へた|ヘタ|種|わた)"
+  + `|^${LIST}(?:を|は、?)(?:皮を|筋を|(?:よく|流水で|水で)?洗[いうっ]|(?:水|湯|ぬるま湯)[でに](?:(?:浸し|漬け|つけ)て)?(?:戻|もど)|(?:室温|常温)に|解凍)`);
+const PORTION = "だけ|半[分量](?!に)|ひとかけ|[\\d０-９]\\s*(?:(?:cm|センチ)?分|g)";
+const CUT = new RegExp(`^${LIST}(?:を|は、?)(?![^。、]{0,12}(?:${PORTION}))[^。、をて]{0,12}`
+  + "(?:切(?:る(?!よう)|って|り(?:分け|そろえ|[、。]|$))|切りに(?:する|し(?!た)|[、。]|$)|刻(?:む|んで|み(?:[、。]|$))|すりおろ(?:す|し(?!た)))");
 // さじや重さで量る材料は、下ごしらえのほかで分けて使うことがある。「4本」「10枚」は、1つずつ扱う手順と見分けられない。
 const POURED = /大さじ|小さじ|カップ|cc|m[lL]|ｍｌ|㎖/;
 const MEASURED = new RegExp(`大さじ|小さじ|(?:${UNITS})(?![a-zA-Z])`);
@@ -226,6 +229,23 @@ function countedMentions(
   return counted;
 }
 
+/** 同じ見出しの材料がすべて、ほかの見出しの材料を交えずに、同じ文に並んでいるか。 */
+function mixesSection(
+  ingredients: Map<string, Ingredient>,
+  texts: Map<number, string>,
+  counted: CountedMention[],
+  first: CountedMention,
+  item: Ingredient,
+): boolean {
+  if (!item.section) return false;
+  const text = texts.get(first.step) ?? "";
+  const sentence = (start: number) => text.slice(0, start).split("。").length;
+  const listed = new Set(counted.filter((other) => other.step === first.step && sentence(other.start) === sentence(first.start))
+    .flatMap((other) => other.ingredient_ids));
+  const members = [...ingredients.values()].filter(({ section }) => section === item.section);
+  return members.length > 1 && listed.size === members.length && members.every(({ id }) => listed.has(id));
+}
+
 /**
  * 2回以上使うように見える材料は、最初に全部を下ごしらえしたか、合わせ調味料に全量を入れたと分かれば、最初に全量を示す。
  * 分けて使うと言い切れなければ、誤った量を示さないよう、どの箇所にも添えない。
@@ -247,7 +267,8 @@ function settleDivided(
     const after = text.slice(first.start + first.phrase.length);
     const partial = written.filter((amount) => amount.id === id && !isFullAmount(amount.text, item));
     const heading = first.ingredient_ids.length > 1 && item.section && (first.phrase.includes(item.section) || item.section.includes(first.phrase));
-    const sauce = item.section && !partial.length && (heading || preparedAlone(text.slice(0, first.start), after.replace(LISTED_WITH, "")));
+    const sauce = !partial.length && (heading || (mixesSection(ingredients, texts, counted, first, item)
+      && preparedAlone(text.slice(0, first.start), after.replace(LISTED_WITH, ""))));
     const saidRest = later.some((mention) => mention.unlabeled || REST_PREFIX.test(mention.phrase));
     // 「塩こしょう」が、別に載っている「塩」と「こしょう」を指すのか、材料の「塩こしょう」を指すのか分からない。
     const overlaps = [...ingredients.values()].some((other) => !known.has(other.id) && other.name !== item.name && item.name.includes(other.name));
