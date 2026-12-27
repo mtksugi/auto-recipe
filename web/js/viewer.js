@@ -1,5 +1,4 @@
 import {
-  canonicalMainIngredient,
   displayAmount,
   escapeHtml,
   filterRecipes,
@@ -7,13 +6,22 @@ import {
   safeHttpUrl,
   uniqueValues,
 } from "./recipe.js";
+import { createIngredientIndex, ingredientOptions } from "./ingredients.js";
 import { recipeIdFromLocation, recipeUrl } from "./navigation.js";
 import { dropMissingOptions, emptyConditions, loadConditions, saveConditions } from "./search-conditions.js";
-import { fetchRecipeIndex } from "./viewer-data.js";
+import { fetchIngredientList, fetchRecipeIndex, organizeIngredients } from "./viewer-data.js";
 import { ScreenWakeLock } from "./wake-lock.js";
+
+// 区分ごとに最初から見せる食材の数。
+const VISIBLE_INGREDIENTS = 5;
 
 const state = {
   recipes: [],
+  ingredientList: { groups: [], entries: [], unorganized: 0 },
+  ingredientIndex: createIngredientIndex(),
+  expandedGroups: new Set(),
+  organizing: false,
+  organizeMessage: "",
   loaded: false,
   ...emptyConditions(),
   selectedId: "",
@@ -28,13 +36,20 @@ const browserStorage = () => window.localStorage;
 const $ = (selector) => document.querySelector(selector);
 
 function filteredRecipes() {
-  return filterRecipes(state.recipes, state);
+  return filterRecipes(state.recipes, state, state.ingredientIndex);
+}
+
+function useIngredientList(list) {
+  state.ingredientList = list;
+  state.ingredientIndex = createIngredientIndex(state.recipes, list.entries);
+  // 保存した条件や選択中の材料が、別の書き方や、まとめる前の名前のことがある。
+  state.mainIngredients = state.ingredientIndex.filterNames(state.mainIngredients);
 }
 
 function filterOptions() {
   return {
     categories: uniqueValues(state.recipes.flatMap((recipe) => recipe.categories ?? [])),
-    mainIngredients: uniqueValues(state.recipes.flatMap((recipe) => (recipe.main_ingredients ?? []).map((item) => canonicalMainIngredient(item.name)))),
+    mainIngredients: state.recipes.flatMap((recipe) => state.ingredientIndex.filterItems(recipe).map((item) => item.filterName)),
   };
 }
 
@@ -62,30 +77,134 @@ function changeConditions(changes) {
 function setFiltersOpen(open) {
   $("#filterPanel").hidden = !open;
   $("#filterToggle").setAttribute("aria-expanded", String(open));
-  $("#filterToggle").textContent = open ? "絞り込みを閉じる" : "カテゴリ・材料で絞り込む";
+  renderFilterToggle(filteredRecipes().length);
+  if (!open && !state.organizing) state.organizeMessage = "";
+  renderOrganizer();
+}
+
+function renderFilterToggle(count) {
+  $("#filterToggle").textContent = $("#filterPanel").hidden ? "カテゴリ・材料で絞り込む" : `閉じて${count}件を見る`;
 }
 
 function changeFilter(changes) {
-  setFiltersOpen(false);
   changeConditions(changes);
   // 押したボタンは消えるため、キーボードの操作位置を絞り込みのボタンへ移す。
   $("#filterToggle").focus();
 }
 
-function renderFilters() {
-  const { categories, mainIngredients } = filterOptions();
-  $("#categoryFilters").innerHTML = [chip("", "すべて", state.category === "", "category"), ...categories.map((value) => chip(value, value, state.category === value, "category"))].join("");
-  $("#ingredientFilters").innerHTML = [chip("", "すべて", state.mainIngredient === "", "mainIngredient"), ...mainIngredients.map((value) => chip(value, value, state.mainIngredient === value, "mainIngredient"))].join("");
-  $("#activeFilters").innerHTML = ["category", "mainIngredient"].filter((kind) => state[kind])
-    .map((kind) => `<button class="chip active" type="button" data-remove-filter="${kind}" aria-label="${escapeHtml(state[kind])}の絞り込みを外す">${escapeHtml(state[kind])} <span aria-hidden="true">×</span></button>`).join("");
-  document.querySelectorAll("[data-category]").forEach((button) => button.addEventListener("click", () => changeFilter({ category: button.dataset.category })));
-  document.querySelectorAll("[data-main-ingredient]").forEach((button) => button.addEventListener("click", () => changeFilter({ mainIngredient: button.dataset.mainIngredient })));
-  document.querySelectorAll("[data-remove-filter]").forEach((button) => button.addEventListener("click", () => changeFilter({ [button.dataset.removeFilter]: "" })));
+function selectCategory(category) {
+  setFiltersOpen(false);
+  changeFilter({ category });
 }
 
-function chip(value, label, active, kind) {
-  const attribute = kind === "mainIngredient" ? `data-main-ingredient="${escapeHtml(value)}"` : `data-category="${escapeHtml(value)}"`;
-  return `<button class="chip${active ? " active" : ""}" type="button" aria-pressed="${active}" ${attribute}>${escapeHtml(label)}</button>`;
+// 続けて選べるよう、材料を選んでも絞り込みは開いたままにする。
+function addIngredient(name) {
+  changeFilter({ mainIngredients: [...state.mainIngredients, name] });
+}
+
+function removeIngredient(name) {
+  changeFilter({ mainIngredients: state.mainIngredients.filter((item) => item !== name) });
+}
+
+function renderFilters(recipes) {
+  const { categories } = filterOptions();
+  $("#categoryFilters").innerHTML = [categoryChip("", "すべて"), ...categories.map((value) => categoryChip(value, value))].join("");
+  $("#activeFilters").innerHTML = [
+    ...(state.category ? [removeChip(state.category, "data-remove-category")] : []),
+    ...state.mainIngredients.map((name) => removeChip(name, "data-remove-ingredient")),
+  ].join("");
+  renderFilterToggle(recipes.length);
+  renderIngredientFilters(recipes);
+  onClick("[data-category]", (button) => selectCategory(button.dataset.category));
+  onClick("[data-remove-category]", () => changeFilter({ category: "" }));
+  onSingleClick("[data-remove-ingredient]", (button) => removeIngredient(button.dataset.removeIngredient));
+}
+
+// 裏で一覧を描き直しても、キーボードの操作位置を失わないようにする。
+function keepFocus(redraw) {
+  const focused = document.activeElement;
+  const attribute = [...focused.attributes].find(({ name }) => name.startsWith("data-"));
+  redraw();
+  if (focused === document.body || (focused.isConnected && focused.offsetParent)) return;
+  const same = attribute && $(`[${attribute.name}="${CSS.escape(attribute.value)}"]`);
+  (same ?? $("#filterToggle")).focus({ preventScroll: true });
+}
+
+function onClick(selector, action) {
+  document.querySelectorAll(selector).forEach((button) => button.addEventListener("click", () => action(button)));
+}
+
+// 1回目で並びが変わるボタンでは、続けて押した2回目が隣のボタンに当たることがある。
+function onSingleClick(selector, action) {
+  document.querySelectorAll(selector).forEach((button) => button.addEventListener("click", (event) => {
+    if (event.detail <= 1) action(button);
+  }));
+}
+
+// 今の条件に合うレシピで使う食材だけを出す。件数は、その食材を選んだときに残るレシピの数になる。
+function renderIngredientFilters(recipes) {
+  const options = ingredientOptions(recipes, state.ingredientIndex, state.ingredientList.groups)
+    .map(({ group, items }) => ({ group, items: items.filter((item) => !state.mainIngredients.includes(item.name)) }))
+    .filter(({ items }) => items.length);
+  $("#ingredientFilters").innerHTML = options.map(ingredientGroup).join("")
+    || `<p class="filter-note">ほかに絞り込める材料はありません。</p>`;
+  onSingleClick("[data-main-ingredient]", (button) => addIngredient(button.dataset.mainIngredient));
+  onClick("[data-expand-group]", (button) => {
+    const group = button.dataset.expandGroup;
+    state.expandedGroups.add(group);
+    renderIngredientFilters(filteredRecipes());
+    document.querySelectorAll(`[data-ingredient-group="${CSS.escape(group)}"] .chip`)[VISIBLE_INGREDIENTS]?.focus();
+  });
+  renderOrganizer();
+}
+
+function ingredientGroup({ group, items }) {
+  // 残りが1つだけなら、開くボタンの代わりにその食材を出す。
+  const showAll = state.expandedGroups.has(group) || items.length <= VISIBLE_INGREDIENTS + 1;
+  const shown = showAll ? items : items.slice(0, VISIBLE_INGREDIENTS);
+  const chips = shown.map(({ name, count }) => `<button class="chip" type="button" data-main-ingredient="${escapeHtml(name)}" aria-label="${escapeHtml(name)} ${count}件">${escapeHtml(name)} <span class="chip-count">${count}</span></button>`);
+  if (!showAll) chips.push(`<button class="chip" type="button" data-expand-group="${escapeHtml(group)}" aria-label="${escapeHtml(group)}のほか${items.length - shown.length}種類を見る">ほか${items.length - shown.length}種類を見る</button>`);
+  return `<div class="filter-group" data-ingredient-group="${escapeHtml(group)}"><h3>${escapeHtml(group)}</h3><div class="chips">${chips.join("")}</div></div>`;
+}
+
+function categoryChip(value, label) {
+  const active = state.category === value;
+  return `<button class="chip${active ? " active" : ""}" type="button" aria-pressed="${active}" data-category="${escapeHtml(value)}">${escapeHtml(label)}</button>`;
+}
+
+function removeChip(value, attribute) {
+  return `<button class="chip active" type="button" ${attribute}="${escapeHtml(value)}" aria-label="${escapeHtml(value)}の絞り込みを外す">${escapeHtml(value)} <span aria-hidden="true">×</span></button>`;
+}
+
+function renderOrganizer() {
+  const { unorganized } = state.ingredientList;
+  $("#ingredientOrganizer").hidden = !unorganized && !state.organizeMessage;
+  $("#organizeButton").hidden = !unorganized;
+  $("#organizeButton").setAttribute("aria-disabled", String(state.organizing));
+  $("#organizeButton").textContent = state.organizing ? "整理しています…" : "食材名を整理する";
+  $("#organizeStatus").textContent = state.organizeMessage
+    || `まだ整理していない食材名が${unorganized}件あります。整理すると、書き方の違う同じ食材が1つにまとまります。AIの利用料が少しかかります。`;
+}
+
+async function organize() {
+  if (state.organizing) return;
+  state.organizing = true;
+  const showProgress = (list) => {
+    useIngredientList(list);
+    saveConditions(browserStorage, state);
+    state.organizeMessage = `整理しています。残り${list.unorganized}件です。`;
+    keepFocus(renderSearch);
+  };
+  showProgress(state.ingredientList);
+  try {
+    const { unorganized } = await organizeIngredients(fetch, state.ingredientList, showProgress);
+    state.organizeMessage = unorganized ? `${unorganized}件は整理できませんでした。時間をおいて、もう一度お試しください。` : "食材名を整理しました。";
+  } catch (error) {
+    state.organizeMessage = "食材名の整理が途中で止まりました。整理できた分は残っています。もう一度押すと、続きから整理します。";
+    console.error(error);
+  }
+  state.organizing = false;
+  keepFocus(renderOrganizer);
 }
 
 function renderList(recipes) {
@@ -230,10 +349,15 @@ function openFromList(id) {
   selectRecipe(id);
 }
 
+function renderSearch() {
+  const recipes = filteredRecipes();
+  renderFilters(recipes);
+  renderList(recipes);
+}
+
 function render() {
   document.body.classList.toggle("viewing-recipe", Boolean(state.selectedId));
-  renderFilters();
-  renderList(filteredRecipes());
+  renderSearch();
   renderDetail();
 }
 
@@ -256,9 +380,17 @@ async function init() {
   Object.assign(state, loadConditions(browserStorage));
   $("#searchInput").value = state.query;
   try {
-    state.recipes = await fetchRecipeIndex(fetch);
+    // 食材リストを読めなくても、レシピに書かれた食材名のままで検索と閲覧を続ける。
+    const [recipes, ingredientList] = await Promise.all([
+      fetchRecipeIndex(fetch),
+      fetchIngredientList(fetch).catch((error) => { console.error(error); return null; }),
+    ]);
+    state.recipes = recipes;
+    useIngredientList(ingredientList ?? state.ingredientList);
     state.loaded = true;
-    Object.assign(state, dropMissingOptions(state, filterOptions()));
+    // 食材リストがないと、まとめた名前の条件が一時的に見つからなくなる。条件は外さず、理由を伝える。
+    $("#ingredientListNotice").hidden = Boolean(ingredientList);
+    if (ingredientList) Object.assign(state, dropMissingOptions(state, filterOptions()));
     saveConditions(browserStorage, state);
     const savedNotice = takeSavedNotice();
     if (savedNotice) {
@@ -272,6 +404,7 @@ async function init() {
     $("#searchInput").addEventListener("input", (event) => changeConditions({ query: event.target.value }));
     $("#clearFilters").addEventListener("click", () => { $("#searchInput").value = ""; changeConditions(emptyConditions()); });
     $("#filterToggle").addEventListener("click", () => setFiltersOpen($("#filterPanel").hidden));
+    $("#organizeButton").addEventListener("click", organize);
     state.listScroll = history.state?.listScroll ?? null;
     const requestedId = recipeIdFromLocation(window.location);
     if (!requestedId || !selectRecipe(requestedId)) {
