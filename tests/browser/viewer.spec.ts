@@ -417,6 +417,32 @@ test("材料を続けて選ぶと、一緒に使うレシピと材料だけが�
   await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
 });
 
+// 選ぶと並びが変わり、押した位置に別の材料やレシピが来る。
+test("押した位置に来た別の材料やレシピを、選んだように見せない", async ({ page }) => {
+  await page.route("**/api/ingredients", (route) => route.fulfill({ json: organizedList }));
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [
+    withMain("a", "肉巻き（架空）", "豚肉", "茄子"), withMain("b", "角煮（架空）", "豚肉"), withMain("c", "ピーマン炒め（架空）", "ピーマン"),
+  ] }));
+  await page.goto("/");
+  await openFilters(page);
+  const pork = page.locator("#ingredientFilters").getByRole("button", { name: "豚肉" });
+  await pork.click();
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+
+  const moved = page.locator("#ingredientFilters").getByRole("button", { name: "なす" });
+  // 色が変わる原因の「:hover」が、押した位置に来た材料に付いていることを先に確かめる。
+  await expect.poll(() => moved.evaluate((element) => element.matches(":hover"))).toBe(true);
+  const chosen = page.locator("#activeFilters button");
+  await expect(chosen).toHaveCSS("background-color", "rgb(247, 227, 220)");
+  await expect(moved).not.toHaveCSS("background-color", "rgb(247, 227, 220)");
+  await expect(chosen).toHaveCSS("border-color", "rgb(198, 93, 63)");
+  await expect(moved).not.toHaveCSS("border-color", "rgb(198, 93, 63)");
+
+  const card = page.locator(".recipe-card").first();
+  await card.hover();
+  await expect(card).not.toHaveCSS("border-color", "rgb(198, 93, 63)");
+});
+
 test("種類の多い区分は、残りを開いて選べる", async ({ page }) => {
   await page.route("**/data/recipes.json", (route) => route.fulfill({
     json: Array.from({ length: 8 }, (_, index) => withMain(`r${index}`, `料理${index}（架空）`, `架空の食材${index}`)),
