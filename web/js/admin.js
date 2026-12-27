@@ -277,13 +277,15 @@ function appendConverted(converted) {
 
 let postponed = [];
 let resultLines = [];
+let interrupted = false;
 
 async function reportCheck() {
   $("#recheckBackup").hidden = true;
   conversionStatus(...resultLines, "変換前の控えと照らし合わせています。");
   const check = await checkBackup(fetch);
   conversionStatus(...resultLines, ...backupReport(check));
-  $("#recheckBackup").hidden = Boolean(check);
+  // 途切れた変換は、照らし合わせたあとに保存が終わることもあるため、確かめ直せるようにしておく。
+  $("#recheckBackup").hidden = Boolean(check) && !interrupted;
 }
 
 async function convert(button, trial) {
@@ -300,11 +302,14 @@ async function convert(button, trial) {
     });
     postponed = result.failed.map(({ id }) => id);
     resultLines = conversionReport(result);
-    await reportCheck();
+    interrupted = false;
   } catch (error) {
     console.error(error);
-    conversionStatus("変換が途中で止まりました。終わった分は保存しています。もう一度押すと、続きから変換します。");
+    interrupted = true;
+    resultLines = ["変換が途中で止まりました。終わった分は保存しています。残りがあれば、もう一度押すと続きから変換します。"];
   }
+  // 応答だけが途切れて、変換は終わっていることもあるため、止まったときも照らし合わせる。
+  await reportCheck();
   await showConversion().catch(console.error);
   buttons.forEach((item) => { item.disabled = false; });
   // 押したボタンがなくなったら、結果の文へ操作位置を移す。
@@ -315,6 +320,7 @@ $("#convertTrial").addEventListener("click", (event) => convert(event.currentTar
 $("#convertAll").addEventListener("click", (event) => convert(event.currentTarget, false));
 $("#recheckBackup").addEventListener("click", async () => {
   await reportCheck();
+  await showConversion().catch(console.error);
   $("#conversionStatus").focus();
 });
 

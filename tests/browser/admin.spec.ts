@@ -280,10 +280,37 @@ test("照らし合わせだけが失敗したら、もう一度確かめられ�
 
 test("変換が途中で止まったら、続きから試せる", async ({ page }) => {
   await page.route("**/api/step-amounts/convert", (route) => route.abort());
+  await page.route("**/api/step-amounts/check", (route) => route.fulfill({ json: { checked: 1, missing: [], changed: [] } }));
   await page.goto("/admin.html");
   await page.getByRole("button", { name: "すべて変換する" }).click();
   await expect(page.locator("#conversionStatus")).toContainText("途中で止まりました");
+  await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  await expect(page.getByRole("button", { name: "もう一度照らし合わせる" })).toBeVisible();
   await expect(page.getByRole("button", { name: "すべて変換する" })).toBeEnabled();
+});
+
+test("最後の応答だけが途切れても、控えと照らし合わせられる", async ({ page }) => {
+  let unmarked = 1;
+  let online = true;
+  await page.route("**/api/step-amounts", (route) => online ? route.fulfill({ json: { unmarked } }) : route.abort());
+  await page.route("**/api/step-amounts/convert", (route) => {
+    unmarked = 0;
+    online = false;
+    return route.abort();
+  });
+  await page.route("**/api/step-amounts/check", (route) => online
+    ? route.fulfill({ json: { checked: 1, missing: [], changed: [] } })
+    : route.abort());
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("照らし合わせられませんでした");
+
+  online = true;
+  await page.getByRole("button", { name: "もう一度照らし合わせる" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピはありません。");
+  await expect(page.getByRole("button", { name: "すべて変換する" })).toBeHidden();
+  await expect(page.locator("#conversionStatus")).toBeFocused();
 });
 
 test("編集中は、保存済みレシピの変換を表示しない", async ({ page }) => {
