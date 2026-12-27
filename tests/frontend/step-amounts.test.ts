@@ -95,6 +95,34 @@ describe("step amounts", () => {
     },
   );
 
+  it.each([
+    ["水大さじ1と1/2を加える", "大さじ1"],
+    ["水1〜2カップを加える", "2カップ"],
+    ["水1〜2カップを加える", "1"],
+    ["水1と1/2カップを加える", "1/2カップ"],
+    ["水1カップ半を加える", "1カップ"],
+    ["水1.5カップを加える", "5カップ"],
+    ["水1,000mlを加える", "000ml"],
+    ["水2-1/2カップを加える", "2-1/2カップ"],
+    ["水1/0カップを加える", "1/0カップ"],
+    ["10分煮る", "10分"],
+    ["180℃で焼く", "180℃"],
+    ["1cm角に切る", "1cm"],
+    ["4等分にする", "4等分"],
+    ["500Wで加熱する", "500W"],
+    ["1人分を盛る", "1人分"],
+    ["1個30gずつ丸める", "30g"],
+    ["1切れ30gくらいに切る", "30g"],
+  ])("does not scale a wrong mark in %s (%s)", (text, word) => {
+    expect(shown(text, [mark(text, word, ["water"], "written")], 4)).toBe(text);
+  });
+
+  it("scales marks next to unrelated words and numbers", () => {
+    const text = "水1カップ、しょうゆ大さじ1、水1⅛カップと水2カップで10分煮る。";
+    const marks = [mark(text, "1カップ", ["water"], "written"), mark(text, "大さじ1", ["soy"], "written"), mark(text, "1⅛カップ", ["water"], "written"), mark(text, "2カップ", ["water"], "written")];
+    expect(shown(text, marks, 4)).toBe("水2カップ、しょうゆ大さじ2、水約2.3カップと水4カップで10分煮る。");
+  });
+
   it("adds a share only when it can be calculated", () => {
     const text = "卵の半量を加える。";
     const withEgg = (amount: string, share: string, servings = 2) => {
@@ -136,7 +164,7 @@ describe("step amounts", () => {
     (text) => expect(fixedAmountsNotice(recipeWith(text), 4)).toBe(""),
   );
 
-  it.each(["水200ｍｌ", "水200㎖", "水1リットル", "水1l", "塩10グラム", "米2合", "酢大さじ２"])(
+  it.each(["水200ｍｌ", "水200㎖", "水1リットル", "水1l", "塩10グラム", "米2合", "酢大さじ２", "酢大さじ約1", "水1ℓ", "鶏もも肉1枚300gを切る", "卵11個600gを割る"])(
     "warns about %s",
     (text) => expect(fixedAmountsNotice(recipeWith(text), 4)).toBe("手順に書かれた分量は、元の2人分のままです。"),
   );

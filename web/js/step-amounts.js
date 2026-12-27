@@ -1,32 +1,52 @@
 import { displayAmount, escapeHtml, parseNumber, scaledAmount } from "./recipe.js";
 
+const DIGIT = "\\d０-９¼-¾⅐-⅞";
 // 注意文で探す、手順の文中の分量。「1個」「2枚」は人数で変わらない使い方が多いため、重さ、容量、さじ、カップ、合だけを探す。
-const NUMBER = "[\\d０-９½¼¾⅓⅔](?:[\\d０-９½¼¾⅓⅔.．/／と]*[\\d０-９½¼¾⅓⅔])?";
+const NUMBER = `[${DIGIT}](?:[${DIGIT}.．/／と]*[${DIGIT}])?`;
 const RANGE = `${NUMBER}(?:\\s*[〜～]\\s*${NUMBER})?`;
-const UNITS = "kg|g|ｇ|グラム|ml|mL|ｍｌ|㎖|cc|dl|L|l|リットル|カップ|合(?!わ|炊)";
-const WRITTEN = new RegExp(`(?:大さじ|小さじ|カップ)\\s*${RANGE}|${RANGE}\\s*(?:${UNITS})(?![a-zA-Z])`, "g");
+const UNITS = "kg|㎏|g|ｇ|グラム|ml|mL|ｍｌ|㎖|cc|dl|L|l|ℓ|リットル|カップ|合(?!わ|炊)";
+const WRITTEN = new RegExp(`(?:大さじ|小さじ|カップ)\\s*約?${RANGE}|${RANGE}\\s*(?:${UNITS})(?![a-zA-Z])`, "g");
+// 数の続きの途中で切れた語は、別の数として換算してしまうため使わない。
+const NUMBER_BEFORE = new RegExp(`[${DIGIT}](?:[.．,，/／と]|\\s)*$|[〜～~]\\s*$|[${DIGIT}]\\s*[-−–]\\s*$`);
+const NUMBER_AFTER = new RegExp(`^(?:[${DIGIT}〜～~半]|(?:[.．,，/／と\\-−–]|\\s)+[${DIGIT}])`);
 // 1つあたりの量と、器具の大きさは人数で変わらない。
-const PER_ITEM_BEFORE = /(?:1|１|一)(?:個|枚|本|切れ|人)(?:分|あたり|当たり)?(?:を|が|は)?約?\s*$/;
-const FIXED_AFTER = /^\s*(?:(?:くらい|ぐらい|ほど|程度)?ずつ|の(?:鍋|フライパン|ボウル|容器|型|計量))/;
+const PER_ITEM = new RegExp(`(?:^|[^${DIGIT}])[1１一](?:個|枚|本|切れ|人分?)(あたり|当たり)?(?:を|が|は)?約?\\s*$`);
+const PER_ITEM_AFTER = /^\s*(?:くらい|ぐらい|ほど|程度|位)?(?:ずつ|に)/;
+const FIXED_AFTER = /^\s*(?:(?:くらい|ぐらい|ほど|程度|位)?ずつ|の(?:鍋|フライパン|ボウル|容器|型|計量))/;
+const FIXED_UNIT = /^\s*(?:分|秒|時間|日|度|°|cm|mm|m$|センチ|ミリ(?!リットル)|等分|%|人|倍|回|w|ワット|番|段)/i;
 
 function plainNumber(value) {
   return value
-    .replace(/([\d０-９])([½¼¾⅓⅔])/g, "$1と$2")
+    .replace(/([\d０-９])([¼-¾⅐-⅞])/g, "$1と$2")
     .normalize("NFKC")
     .replace(/⁄/g, "/");
 }
 
 /** 文中の分量を人数に合わせる。語の全体を1つの分量として読めないときは、誤った数字を出さないようnullを返す。 */
 function scaledText(text, factor) {
+  if (/[⁰-⁹²³¹]/.test(text)) return null;
   const parts = plainNumber(text).match(/^(約?)((?:大さじ|小さじ|カップ)?\s*約?)([\d./と\s]+?(?:\s*[〜~-]\s*[\d./と\s]+?)?)(\s*[^\d\s半()、。,と〜~-]*)$/);
   if (!parts) return null;
   const [, about, prefix, number, unit] = parts;
   const range = number.split(/[〜~-]/).map((value) => value.trim());
-  if (range.some((value) => parseNumber(value) == null)) return null;
+  const values = range.map(parseNumber);
+  if (!values.every((value) => value > 0 && Number.isFinite(value)) || values[0] > values.at(-1) || FIXED_UNIT.test(unit)) return null;
   if (factor === 1) return text;
   const scaled = scaledAmount(range.join("〜"), factor);
   const hasAbout = Boolean(about) || prefix.includes("約");
   return `${prefix.replace("約", "")}${hasAbout && !scaled.startsWith("約") ? "約" : ""}${scaled}${unit}`;
+}
+
+/** 「1個30gずつ」のような1つあたりの量や「2Lの鍋」のような器具の大きさは、人数で変わらない。 */
+function isFixedAmount(before, after) {
+  const perItem = before.match(PER_ITEM);
+  return FIXED_AFTER.test(after) || Boolean(perItem && (perItem[1] || /人分?約?\s*$/.test(before) || PER_ITEM_AFTER.test(after)));
+}
+
+function canScale(mark, text) {
+  const before = text.slice(0, mark.start);
+  const after = text.slice(mark.start + mark.text.length);
+  return scaledText(mark.text, 1) != null && !NUMBER_BEFORE.test(before) && !NUMBER_AFTER.test(after) && !isFixedAmount(before, after);
 }
 
 function servingsFactor(recipe, servings) {
@@ -52,7 +72,7 @@ function usableMarks(step, recipe) {
   let end = 0;
   return (step.amounts ?? [])
     .filter((mark) => mark.text && step.text.startsWith(mark.text, mark.start) && mark.ingredient_refs.some((id) => ids.has(id)))
-    .filter((mark) => mark.use === "written" ? scaledText(mark.text, 1) != null : canShare(mark, recipe))
+    .filter((mark) => mark.use === "written" ? canScale(mark, step.text) : canShare(mark, recipe))
     .sort((a, b) => a.start - b.start)
     .filter((mark) => {
       if (mark.start < end) return false;
@@ -88,7 +108,7 @@ export function stepSegments(step, recipe, servings) {
   for (const mark of usableMarks(step, recipe)) {
     const end = mark.start + mark.text.length;
     if (mark.use === "written") {
-      if (!markedIngredients(mark, recipe)[0].scalable || factor === 1) continue;
+      if (!markedIngredients(mark, recipe).every((item) => item.scalable) || factor === 1) continue;
       const before = step.text.slice(position, mark.start);
       const text = scaledText(mark.text, factor).replace(before.endsWith("約") ? /^約/ : "", "");
       segments.push({ text: before, changed: false }, { text, changed: true });
@@ -112,7 +132,7 @@ export function stepHtml(step, recipe, servings) {
 function fixedAmounts(step, recipe) {
   const marks = usableMarks(step, recipe).filter((mark) => mark.use === "written");
   return [...step.text.matchAll(WRITTEN)]
-    .filter((match) => !PER_ITEM_BEFORE.test(step.text.slice(0, match.index)) && !FIXED_AFTER.test(step.text.slice(match.index + match[0].length)))
+    .filter((match) => !isFixedAmount(step.text.slice(0, match.index), step.text.slice(match.index + match[0].length)))
     .filter((match) => !marks.some((mark) => mark.start < match.index + match[0].length && match.index < mark.start + mark.text.length))
     .map((match) => match[0]);
 }
