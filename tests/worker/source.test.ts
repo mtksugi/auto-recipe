@@ -43,14 +43,14 @@ describe("shortSourceName", () => {
 describe("取り込んだレシピの引用元", () => {
   it("AIが別のURLを返しても、入力したURLを記録する", async () => {
     const fetcher = stubFetch({ type: "unknown", url: "https://example.com/other", site: "サンプルキッチン｜献立", filename: "x" }, channel);
-    const { source } = await normalizeRecipe({ url: "https://example.com/recipe" }, env);
+    const { source } = await normalizeRecipe({ url: "https://example.com/recipe" }, env, async () => []);
     expect(source).toEqual({ type: "url", url: "https://example.com/recipe", site: "サンプルキッチン", filename: null });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it.each(["https://youtu.be/sample", "https://www.youtube.com/watch?v=sample&t=1"])("%s はチャンネル名を記録する", async (url) => {
     const fetcher = stubFetch({ site: "YouTube" }, channel);
-    const { source } = await normalizeRecipe({ url }, env);
+    const { source } = await normalizeRecipe({ url }, env, async () => []);
     expect(source).toMatchObject({ url, site: "見本チャンネル" });
     const requested = new URL(fetcher.mock.calls[1]![0]);
     expect(requested.origin + requested.pathname).toBe("https://www.youtube.com/oembed");
@@ -64,13 +64,45 @@ describe("取り込んだレシピの引用元", () => {
   ])("チャンネル名を取得できなくても取り込める: %s", async (_, youtube: () => Promise<Response>) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     stubFetch({ site: "AIが読んだ名前" }, youtube);
-    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env);
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => []);
     expect(source).toMatchObject({ url: "https://youtu.be/sample", site: "AIが読んだ名前" });
   });
 
   it("ファイル名を記録し、本文にあったURLは残す", async () => {
     stubFetch({ type: "text", url: "https://example.com/recipe", site: null, filename: null }, channel);
-    const { source } = await normalizeRecipe({ filename: "煮物.txt", mime: "text/plain", data: "c2FtcGxl" }, env);
+    const { source } = await normalizeRecipe({ filename: "煮物.txt", mime: "text/plain", data: "c2FtcGxl" }, env, async () => []);
     expect(source).toEqual({ type: "text", url: "https://example.com/recipe", site: null, filename: "煮物.txt" });
+  });
+
+  const saved = (url: string, site: string) => {
+    const base = recipe(site, site);
+    return { ...base, source: { ...base.source, type: "url" as const, url, site } };
+  };
+  const video = "https://youtu.be/saved";
+
+  it.each([
+    ["チャンネル名に含まれる名前を使う", [saved(video, "見本")], "見本"],
+    ["最も長い名前を使う", [saved(video, "見本"), saved(video, "見本チャン")], "見本チャン"],
+    ["別のチャンネルの名前は使わない", [saved(video, "別の料理人")], "見本チャンネル"],
+    ["YouTube以外のサイトの名前は使わない", [saved("https://example.com/", "見本")], "見本チャンネル"],
+    ["1文字の名前は使わない", [saved(video, "見")], "見本チャンネル"],
+    ["まだ保存したレシピがない", null, "見本チャンネル"],
+  ])("保存済みの短い名前にそろえる: %s", async (_, recipes, expected) => {
+    stubFetch({ site: "YouTube" }, channel);
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => recipes);
+    expect(source.site).toBe(expected);
+  });
+
+  it("サービス名だけの引用元には、名前をそろえない", async () => {
+    stubFetch({ site: null }, async () => Response.json({ author_name: "見本 YouTube" }));
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(video, "YouTube")]);
+    expect(source.site).toBe("見本 YouTube");
+  });
+
+  it("保存済みのレシピを読めなくても取り込める", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubFetch({ site: "YouTube" }, channel);
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => { throw new Error("offline"); });
+    expect(source.site).toBe("見本チャンネル");
   });
 });

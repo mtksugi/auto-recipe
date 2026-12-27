@@ -16,9 +16,9 @@ app.onError((error, context) => {
 });
 
 app.post("/api/normalize", async (context) => {
-  await requireAuthenticatedUser(context.req.raw, context.env);
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
   const payload = await context.req.json<NormalizePayload>();
-  const recipe = await normalizeRecipe(payload, context.env);
+  const recipe = await normalizeRecipe(payload, context.env, () => listUserRecipes(context.env, user.id));
   return context.json({ recipe });
 });
 
