@@ -276,16 +276,20 @@ function appendConverted(converted) {
 }
 
 let postponed = [];
+let resultLines = [];
 
-async function reportCheck(...lines) {
+async function reportCheck() {
+  $("#recheckBackup").hidden = true;
+  conversionStatus(...resultLines, "変換前の控えと照らし合わせています。");
   const check = await checkBackup(fetch);
-  conversionStatus(...lines, ...backupReport(check));
+  conversionStatus(...resultLines, ...backupReport(check));
   $("#recheckBackup").hidden = Boolean(check);
 }
 
 async function convert(button, trial) {
   const buttons = [$("#convertTrial"), $("#convertAll")];
   buttons.forEach((item) => { item.disabled = true; });
+  $("#recheckBackup").hidden = true;
   $("#convertedList").replaceChildren();
   try {
     const limit = conversionLimit(await countUnmarked(fetch), trial);
@@ -295,7 +299,8 @@ async function convert(button, trial) {
       appendConverted(converted);
     });
     postponed = result.failed.map(({ id }) => id);
-    await reportCheck(...conversionReport(result));
+    resultLines = conversionReport(result);
+    await reportCheck();
   } catch (error) {
     console.error(error);
     conversionStatus("変換が途中で止まりました。終わった分は保存しています。もう一度押すと、続きから変換します。");
@@ -308,7 +313,10 @@ async function convert(button, trial) {
 
 $("#convertTrial").addEventListener("click", (event) => convert(event.currentTarget, true));
 $("#convertAll").addEventListener("click", (event) => convert(event.currentTarget, false));
-$("#recheckBackup").addEventListener("click", () => reportCheck());
+$("#recheckBackup").addEventListener("click", async () => {
+  await reportCheck();
+  $("#conversionStatus").focus();
+});
 
 $("#deleteRecipe").addEventListener("click", async () => {
   if (!candidate || !editingRecipeId) return;

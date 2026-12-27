@@ -273,6 +273,8 @@ test("照らし合わせだけが失敗したら、もう一度確かめられ�
   ready = true;
   await page.getByRole("button", { name: "もう一度照らし合わせる" }).click();
   await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  await expect(page.locator("#conversionStatus")).toContainText("1件の手順に分量を添えました。");
+  await expect(page.locator("#conversionStatus")).toBeFocused();
   await expect(page.getByRole("button", { name: "もう一度照らし合わせる" })).toBeHidden();
 });
 
