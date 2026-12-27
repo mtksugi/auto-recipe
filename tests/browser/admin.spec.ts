@@ -221,6 +221,7 @@ test("取り込みに失敗すると、入力を残して再試行できる", as
   await expect(page.getByLabel("レシピのURL")).toHaveValue("https://example.com/broken");
   await expect(page.getByRole("button", { name: "レシピを取り込む" })).toBeEnabled();
   await expect(page.locator("#editor")).toBeHidden();
+  await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", false);
 });
 
 test("同時に保存しても、すべてのレシピが残る", async ({ request }) => {

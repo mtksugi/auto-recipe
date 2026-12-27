@@ -52,23 +52,32 @@ describe("turning the answer into marks", () => {
     ]))).toEqual(["肉にしょうゆ（大さじ3の一部）をもみ込む。バターの半量（20g）を溶かす。", "しょうゆ（残り全部）を加え、残りのバターを加える。"]);
   });
 
-  it("tells the reserved portion of a group from the ingredients not used yet", () => {
-    const sauce: Array<[string, string, string]> = [["しょうゆ", "3", "大さじ"], ["酒", "2", "大さじ"]];
-    const group = (step: number, phrase: string, role: Mention["role"] = "add_more") => mention(step, phrase, { ingredient_ids: ["しょうゆ", "酒"], role });
-    expect(shown(marked(recipeWith(sauce, "Aをもみ込む。", "残りのAを加える。"), [group(1, "A", "use"), group(2, "A")])))
-      .toEqual(["A（しょうゆ大さじ3の一部、酒大さじ2の一部）をもみ込む。", "残りのAを加える。"]);
-    expect(shown(marked(recipeWith(sauce, "調味液をもみ込む。", "残りの調味液を加える。"), [group(1, "調味液", "use"), group(2, "調味液")])))
-      .toEqual(["調味液（しょうゆ大さじ3の一部、酒大さじ2の一部）をもみ込む。", "残りの調味液を加える。"]);
-    expect(shown(marked(recipeWith(sauce, "しょうゆと酒を混ぜる。", "残りのたれをかける。"), [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "たれ")])))
-      .toEqual(["しょうゆ（大さじ3）と酒（大さじ2）を混ぜる。", "残りのたれをかける。"]);
-    expect(shown(marked(recipeWith(sauce, "Aを混ぜ合わせる。", "肉にAの半量をもみ込む。", "残りのAを加える。"), [
-      group(1, "A", "use"), mention(2, "Aの半量", { ingredient_ids: ["しょうゆ", "酒"], role: "again", share: "1/2" }), group(3, "A"),
-    ]))).toEqual(["A（しょうゆ大さじ3、酒大さじ2）を混ぜ合わせる。", "肉にAの半量をもみ込む。", "残りのAを加える。"]);
-    expect(shown(marked(recipeWith([["卵", "4", "個"], ["砂糖", "2", "小さじ"]], "卵と砂糖を混ぜる。", "残りの卵液を流す。"), [
-      mention(1, "卵"), mention(1, "砂糖"), mention(2, "卵液", { ingredient_ids: ["卵", "砂糖"], role: "add_more" }),
-    ]))).toEqual(["卵（4個）と砂糖（小さじ2）を混ぜる。", "残りの卵液を流す。"]);
-    expect(shown(marked(recipeWith(sauce, "しょうゆをもみ込む。", "残りの調味料を加える。"), [mention(1, "しょうゆ"), group(2, "調味料")])))
-      .toEqual(["しょうゆ（大さじ3）をもみ込む。", "残りの調味料（酒大さじ2）を加える。"]);
+  const sauce: Array<[string, string, string]> = [["しょうゆ", "3", "大さじ"], ["酒", "2", "大さじ"]];
+  const group = (step: number, phrase: string, more: Partial<Mention> = {}) => mention(step, phrase, { ingredient_ids: ["しょうゆ", "酒"], ...more });
+  const later = { role: "add_more" } as const;
+  const soy = "しょうゆ（大さじ3）";
+
+  it.each([
+    ["shows the full amounts of a prepared group", ["Aを混ぜ合わせる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["A（しょうゆ大さじ3、酒大さじ2）を混ぜ合わせる。", "残りのAをかける。"]],
+    ["shows the full amounts before a stated share", ["Aを小鍋で煮立てる。", "肉にAの半量をもみ込む。", "残りのAをかける。"],
+      [group(1, "A"), group(2, "Aの半量", { role: "again", share: "1/2" }), group(3, "A", later)],
+      ["A（しょうゆ大さじ3、酒大さじ2）を小鍋で煮立てる。", "肉にAの半量をもみ込む。", "残りのAをかける。"]],
+    ["hides amounts that may be a part", ["肉にAを加えて混ぜる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["肉にAを加えて混ぜる。", "残りのAをかける。"]],
+    ["hides amounts of a vague part", ["肉にAの一部をもみ込む。", "残りのAをかける。"], [group(1, "Aの一部"), group(2, "A", later)],
+      ["肉にAの一部をもみ込む。", "残りのAをかける。"]],
+    ["matches a shorter name of the group", ["合わせ調味料をもみ込む。", "残りの調味料を加える。"], [group(1, "合わせ調味料"), group(2, "調味料", later)],
+      ["合わせ調味料をもみ込む。", "残りの調味料を加える。"]],
+    ["shows a part when the rest is named", ["しょうゆと酒をもみ込む。", "残りのしょうゆと酒を加える。"],
+      [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "しょうゆと酒", later)],
+      ["しょうゆ（大さじ3の一部）と酒（大さじ2の一部）をもみ込む。", "残りのしょうゆと酒を加える。"]],
+    ["keeps the amounts mixed into a sauce", ["しょうゆと酒を混ぜる。", "残りのたれをかける。"], [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "たれ", later)],
+      [`${soy}と酒（大さじ2）を混ぜる。`, "残りのたれをかける。"]],
+    ["adds only the ingredients not used yet", ["しょうゆをもみ込む。", "残りの調味料を加える。"], [mention(1, "しょうゆ"), group(2, "調味料", later)],
+      [`${soy}をもみ込む。`, "残りの調味料（酒大さじ2）を加える。"]],
+  ])("%s", (_case, texts, mentions, expected) => {
+    expect(shown(marked(recipeWith(sauce, ...texts), mentions))).toEqual(expected);
   });
 
   it("does not count a repeated mention in one step or a mixture as a second use", () => {

@@ -8,6 +8,7 @@ const AMOUNTS_LABEL = "分量を添え、人数に合わせる";
 let candidate = null;
 let editingRecipeId = "";
 let deletingRecipe = false;
+let saving = false;
 
 const importState = { method: "url", loading: false };
 const importTabs = [$("#urlTab"), $("#fileTab")];
@@ -27,12 +28,17 @@ function setImportMethod(method, focus = false) {
   if (focus) $(urlSelected ? "#urlInput" : "#fileInput").focus();
 }
 
+// 読み取りが終わると編集欄が入れ替わり、保存中の変更は保存に反映されないため、その間は操作を止める。
+function lockEditor() {
+  $("#recipeForm").inert = saving || importState.loading;
+  ["#importCard", "#dangerZone"].forEach((selector) => { $(selector).inert = saving; });
+}
+
 function setImportLoading(loading) {
   importState.loading = loading;
   $("#importForm").setAttribute("aria-busy", String(loading));
   $("#loadingStatus").hidden = !loading;
-  // 読み取りが終わると編集欄が入れ替わるため、その間は編集と保存を止める。
-  $("#recipeForm").inert = loading;
+  lockEditor();
   $("#importButton").disabled = loading;
   $("#importButton").textContent = loading ? "読み取り中…" : "レシピを取り込む";
   [$("#urlInput"), $("#fileInput"), ...importTabs].forEach((control) => { control.disabled = loading; });
@@ -211,9 +217,9 @@ $("#addStep").addEventListener("click", () => {
 });
 $("#recipeForm").addEventListener("input", renderStepAmounts);
 
-/** 保存中の入力や削除は保存に反映されないため、終わるまで操作を止める。 */
-function setSaving(saving) {
-  ["#importCard", "#recipeForm", "#dangerZone"].forEach((selector) => { $(selector).inert = saving; });
+function setSaving(value) {
+  saving = value;
+  lockEditor();
   $("#recipeForm").setAttribute("aria-busy", String(saving));
   if (!saving) $("#saveStatus").textContent = "";
 }

@@ -26,13 +26,15 @@ export interface StepAmountsAnswer {
 type Ingredient = Recipe["ingredients"][number];
 interface Located { step: number; start: number }
 type LocatedMention = Mention & Located;
+/** unlabeledは、使った回数には数えるが、分量を添えない箇所。 */
+type CountedMention = LocatedMention & { unlabeled: boolean };
 type WrittenAmount = Located & { text: string; id: string };
 
 // 「しょうゆを加え」「塩とこしょうをふり」のように、入れる動作が続くか。「加えた鍋」のような修飾は除く。
 const ADDED = /^(?:[、と][^。、]{1,12})*を[^。、]{0,8}(?:加え(?!た)|入れ(?!た)|かけ(?!た)|ふる|ふり|振り|回し|たら|熱し|ひき|ひく|溶き入れ|からめ)/;
 
-// 「Aを混ぜ合わせる」のように、全量を混ぜておくだけの動作が続くか。
-const MIXED = /^を?[^。]{0,12}(?:混ぜ|合わせ|溶)/;
+// 「Aを混ぜ合わせる」のように、全量を用意するだけの動作が続くか。
+const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶|作)/;
 
 function locate(text: string, part: string, occurrence: number): number {
   let start = -1;
@@ -79,15 +81,36 @@ function locatedMentions(recipe: Recipe, texts: Map<number, string>, answer: Ste
   return located.sort(inOrder);
 }
 
+/**
+ * 「残りのA」の前の「A」は、全量を用意したのか、一部を取り分けて使ったのかを文から見分けきれない。
+ * 誤った量を示さないよう、全量と分かるときを除いて、前の「A」に添えるのをやめる。
+ */
+function hideUnclearAmounts(
+  rest: LocatedMention,
+  name: string,
+  texts: Map<number, string>,
+  mentions: LocatedMention[],
+  counted: CountedMention[],
+): void {
+  const sameGroup = (other: LocatedMention) => inOrder(other, rest) < 0 && other.ingredient_ids.length > 1
+    && (other.phrase.includes(name) || name.includes(other.phrase));
+  // 「Aの半量」と書かれていれば、その前の「A」は全量。
+  if (mentions.some((other) => sameGroup(other) && other.share)) return;
+  for (const before of counted.filter(sameGroup)) {
+    const after = (texts.get(before.step) ?? "").slice(before.start + before.phrase.length);
+    before.unlabeled ||= !PREPARED.test(after);
+  }
+}
+
 /** 材料を初めて使う箇所と、取っておいた分を足す箇所だけを残し、もう一度指すだけの箇所を除く。 */
 function countedMentions(
   ingredients: Map<string, Ingredient>,
   texts: Map<number, string>,
   mentions: LocatedMention[],
   written: WrittenAmount[],
-): Array<LocatedMention & { rest: boolean }> {
+): CountedMention[] {
   const lastStep = new Map<string, number>();
-  const counted: Array<LocatedMention & { rest: boolean }> = [];
+  const counted: CountedMention[] = [];
   for (const mention of mentions) {
     const text = texts.get(mention.step) ?? "";
     const bare = mention.phrase.replace(/^残りの?/, "");
@@ -97,10 +120,11 @@ function countedMentions(
     const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
     const previousStep = (id: string) => Math.max(
       lastStep.get(id) ?? 0, ...amountsOf(id).filter(({ step }) => step < mention.step).map(({ step }) => step));
-    // まとめた語の「残りの」は、まだ使っていない材料や、全量を混ぜたたれも指す。同じ語を混ぜる以外で使ったあとだけ、取り分けた残りとみなす。
-    const reserved = single || counted.some((before) => before.phrase === bare && !MIXED.test(
-      (texts.get(before.step) ?? "").slice(before.start + before.phrase.length)));
-    const rest = saysRest && reserved && mention.ingredient_ids.every((id) => previousStep(id) > 0);
+    // 「残りのしょうゆと酒」のように材料の名前で指すときは、1つの材料と同じく、取り分けた残りとみなす。
+    const named = mention.ingredient_ids.every((id) => bare.includes(ingredients.get(id)!.name));
+    const usedAll = mention.ingredient_ids.every((id) => previousStep(id) > 0);
+    const rest = saysRest && usedAll && (single || named);
+    if (saysRest && usedAll && !rest) hideUnclearAmounts(mention, bare, texts, mentions, counted);
     const kept = mention.ingredient_ids.filter((id) => {
       const item = ingredients.get(id)!;
       const amounts = amountsOf(id);
@@ -116,7 +140,7 @@ function countedMentions(
     });
     if (!kept.length) continue;
     for (const id of kept) lastStep.set(id, mention.step);
-    counted.push({ ...mention, ingredient_ids: kept, rest });
+    counted.push({ ...mention, ingredient_ids: kept, unlabeled: rest });
   }
   return counted;
 }
@@ -148,7 +172,7 @@ export function stepAmountMarks(recipe: Recipe, answer: StepAmountsAnswer): Map<
   for (const mention of mentions) {
     const kinds = new Set(mention.ingredient_ids.map((id) => useOf(mention, id, uses)));
     // 「残りのしょうゆ」には添えるまでもない。まとめた語の中で使い方が分かれるときは、誤って示さないよう添えない。
-    if (mention.rest || kinds.size > 1) continue;
+    if (mention.unlabeled || kinds.size > 1) continue;
     const share = mention.share && /半|分の|\/|／/.test(mention.phrase) ? mention.share : null;
     marks.get(mention.step)!.push({
       start: mention.start, text: mention.phrase, ingredient_refs: mention.ingredient_ids, use: [...kinds][0], share,
