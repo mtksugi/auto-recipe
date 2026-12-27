@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { normalizeRecipe } from "../../worker/openai";
+import { shortSourceName } from "../../worker/source";
+import type { Env, Recipe } from "../../worker/types";
+import { recipe } from "./fixtures";
+
+const env = { OPENAI_MODEL: "test-model", OPENAI_API_KEY: "test-key" } as Env;
+
+function stubFetch(source: Partial<Recipe["source"]>, youtube: () => Promise<Response>) {
+  const base = recipe("sample", "見本の煮物");
+  const output = { ...base, source: { ...base.source, ...source } };
+  const fetcher = vi.fn(async (input: string) => new URL(input).hostname === "api.openai.com"
+    ? Response.json({ output_text: JSON.stringify(output) })
+    : youtube());
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
+
+const channel = async () => Response.json({ author_name: "見本チャンネル【毎日更新】" });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("shortSourceName", () => {
+  it.each([
+    ["サンプルキッチン", "サンプルキッチン"],
+    ["サンプルキッチン | 毎日の献立", "サンプルキッチン"],
+    ["サンプルキッチン - かんたん料理", "サンプルキッチン"],
+    ["【公式】サンプルキッチン（料理）", "サンプルキッチン"],
+    ["Sample Kitchen", "Sample Kitchen"],
+    ["Sample-Kitchen", "Sample-Kitchen"],
+    ["【見本】", "【見本】"],
+    [" ", null],
+    [null, null],
+  ])("%s を %s にする", (value, expected) => {
+    expect(shortSourceName(value)).toBe(expected);
+  });
+});
+
+describe("取り込んだレシピの引用元", () => {
+  it("AIが別のURLを返しても、入力したURLを記録する", async () => {
+    const fetcher = stubFetch({ type: "unknown", url: "https://example.com/other", site: "サンプルキッチン｜献立", filename: "x" }, channel);
+    const { source } = await normalizeRecipe({ url: "https://example.com/recipe" }, env);
+    expect(source).toEqual({ type: "url", url: "https://example.com/recipe", site: "サンプルキッチン", filename: null });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["https://youtu.be/sample", "https://www.youtube.com/watch?v=sample&t=1"])("%s はチャンネル名を記録する", async (url) => {
+    const fetcher = stubFetch({ site: "YouTube" }, channel);
+    const { source } = await normalizeRecipe({ url }, env);
+    expect(source).toMatchObject({ url, site: "見本チャンネル" });
+    const requested = new URL(fetcher.mock.calls[1]![0]);
+    expect(requested.origin + requested.pathname).toBe("https://www.youtube.com/oembed");
+    expect(requested.searchParams.get("url")).toBe(url);
+  });
+
+  it.each([
+    ["通信できない", async () => { throw new Error("offline"); }],
+    ["動画が非公開", async () => new Response("Unauthorized", { status: 401 })],
+    ["名前がない", async () => Response.json({})],
+  ])("チャンネル名を取得できなくても取り込める: %s", async (_, youtube: () => Promise<Response>) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubFetch({ site: "AIが読んだ名前" }, youtube);
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env);
+    expect(source).toMatchObject({ url: "https://youtu.be/sample", site: "AIが読んだ名前" });
+  });
+
+  it("ファイル名を記録し、本文にあったURLは残す", async () => {
+    stubFetch({ type: "text", url: "https://example.com/recipe", site: null, filename: null }, channel);
+    const { source } = await normalizeRecipe({ filename: "煮物.txt", mime: "text/plain", data: "c2FtcGxl" }, env);
+    expect(source).toEqual({ type: "text", url: "https://example.com/recipe", site: null, filename: "煮物.txt" });
+  });
+});

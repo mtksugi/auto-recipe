@@ -23,6 +23,15 @@ export function updateStep(original, text, number) {
   };
 }
 
+// URLを変えないときは、取り込み方法(type)も含めて元の記録を残す。
+export function updateSource(original, edits) {
+  const url = edits.url || null;
+  const source = { type: "unknown", filename: null, ...original, url, site: edits.site || null };
+  if (url === (original?.url ?? null)) return source;
+  if (url) return { ...source, type: "url" };
+  if (source.type !== "url") return source;
+  return { ...source, type: source.filename ? "file" : "unknown" };
+}
 
 export function editRecipeId(location) {
   return new URL(location.href).searchParams.get("recipe")?.trim() || "";

@@ -21,6 +21,20 @@ test("編集して保存すると、変更結果が表示される", async ({ pa
   });
 });
 
+test("引用元の名前とURLを直して保存できる", async ({ page, request }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  await page.getByLabel("引用元の名前").fill("サンプルキッチン");
+  await page.getByLabel("引用元のURL").fill("ftp://example.com/ginger-pork");
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page.getByLabel("引用元のURL")).toBeFocused();
+
+  await page.getByLabel("引用元のURL").fill("https://example.com/ginger-pork");
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page).toHaveURL(`/?recipe=${gingerPork.id}`);
+  const saved = (await listRecipes(request)).find(({ id }) => id === gingerPork.id);
+  expect(saved?.source).toEqual({ type: "url", url: "https://example.com/ginger-pork", site: "サンプルキッチン", filename: null });
+});
+
 test("画面が知らない項目は、材料や手順を追加して保存しても消えない", async ({ page }) => {
   const stored = {
     ...gingerPork,

@@ -1,4 +1,4 @@
-import { updateIngredient, updateStep } from "./admin-model.js";
+import { updateIngredient, updateSource, updateStep } from "./admin-model.js";
 import { configureEditNavigation } from "./admin-edit.js";
 import { saveRecipeAndRedirect } from "./admin-save.js";
 
@@ -57,6 +57,8 @@ function renderEditor(recipe) {
   $("#timeInput").value = recipe.time_minutes ?? "";
   $("#tagsInput").value = (recipe.tags ?? []).join(", ");
   $("#notesInput").value = (recipe.notes ?? []).join("\n");
+  $("#sourceSiteInput").value = recipe.source?.site ?? "";
+  $("#sourceUrlInput").value = recipe.source?.url ?? "";
   renderIngredients(recipe.ingredients ?? []);
   renderSteps(recipe.steps ?? []);
   $("#editor").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -120,6 +122,10 @@ function collectRecipe() {
   recipe.time_minutes = $("#timeInput").value ? Number($("#timeInput").value) : null;
   recipe.tags = $("#tagsInput").value.split(",").map((x) => x.trim()).filter(Boolean);
   recipe.notes = $("#notesInput").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  recipe.source = updateSource(candidate?.source, {
+    site: $("#sourceSiteInput").value.trim(),
+    url: $("#sourceUrlInput").value.trim(),
+  });
   recipe.ingredients = [...document.querySelectorAll("#ingredientsEditor .ingredient-row")].map((row, index) => {
     const inputs = row.querySelectorAll("input");
     const original = (candidate?.ingredients ?? []).find((item) => item.id === row.dataset.id);
