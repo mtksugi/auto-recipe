@@ -1,3 +1,5 @@
+import { recipeSource } from "./sources.js";
+
 // 画面で編集しない項目は、画面が知らない項目も含めてそのまま残す。
 export function updateIngredient(original, edits, fallbackId) {
   return {
@@ -39,6 +41,18 @@ export function dropStaleAmounts(original, recipe) {
   ]);
   if (basis(original) === basis(recipe)) return recipe;
   return { ...recipe, steps: recipe.steps.map(withoutAmounts) };
+}
+
+// URLを変えないときは、取り込み方法(type)も含めて元の記録を残す。
+export function updateSource(original, edits) {
+  const url = edits.url || null;
+  const source = { type: "unknown", filename: null, ...original, url, site: edits.site || null };
+  if (url === (original?.url ?? null)) return source;
+  // 一括移行で名前の欄に入ったドメインは、URLを変えると別のサイトを指してしまう。
+  if (source.site === original?.site && original?.url && !recipeSource({ source: original }).named) source.site = null;
+  if (url) return { ...source, type: "url" };
+  if (source.type !== "url") return source;
+  return { ...source, type: source.filename ? "file" : "unknown" };
 }
 
 export function editRecipeId(location) {

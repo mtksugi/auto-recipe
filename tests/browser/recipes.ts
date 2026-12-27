@@ -24,6 +24,7 @@ function ingredient(id: string, name: string, amount: string, unit: string): Rec
 export const gingerPork = recipe({
   id: "sample-ginger-pork",
   title: "豚のしょうが焼き（架空）",
+  source: { type: "url", url: "https://www.example.com/ginger-pork", site: "サンプルキッチン", filename: null },
   ingredients: [
     ingredient("pork", "豚肉", "200", "g"),
     ingredient("onion", "玉ねぎ", "1", "個"),
@@ -57,6 +58,7 @@ export const markedStew = recipe({
 const porkSoup = recipe({
   id: "sample-pork-soup",
   title: "具だくさん豚汁（架空）",
+  source: { type: "url", url: "https://example.com/pork-soup", site: "example.com", filename: null },
   servings: 4,
   ingredients: [ingredient("pork", "豚肉", "150", "g")],
   steps: [{ number: 1, text: "煮る。", ingredient_refs: ["pork"], time_minutes: 20 }],
@@ -67,6 +69,7 @@ const porkSoup = recipe({
 const friedEggplant = recipe({
   id: "sample-eggplant",
   title: "なすの焼きびたし（架空）",
+  source: { type: "pdf", url: null, site: null, filename: "なすの焼きびたし.pdf" },
   ingredients: [ingredient("eggplant", "なす", "3", "本")],
   steps: [{ number: 1, text: "焼いて浸す。", ingredient_refs: ["eggplant"], time_minutes: 15 }],
   categories: ["副菜"],

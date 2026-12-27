@@ -23,7 +23,8 @@
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.8s; } }
 .status { min-height: 1.4em; margin: 14px 0 0; color: var(--muted); font-size: 12px; }
 .status.error { color: #a1442d; }
-.save-status { margin: 0; color: var(--muted); font-size: 12px; }
+#recipeForm[inert], .danger-zone[inert] { opacity: .55; }
+.save-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .save-error { min-height: 1.4em; margin: 8px 0 0; color: #a1442d; font-size: 12px; }
 .editor-heading, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .editor-heading span { color: var(--muted); font-size: 12px; }

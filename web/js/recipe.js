@@ -1,5 +1,6 @@
 import { createIngredientIndex } from "./ingredients.js";
 import { normalize } from "./normalize.js";
+import { recipeSource } from "./sources.js";
 
 const EMPTY_INDEX = createIngredientIndex();
 
@@ -10,17 +11,14 @@ function ingredientTerms(items, index) {
   ]);
 }
 
-export function safeHttpUrl(value) {
-  if (!value) return null;
-  try {
-    const url = new URL(String(value));
-    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
+function sourceTerms(recipe, names) {
+  const source = recipeSource(recipe);
+  if (!source.url) return [normalize(source.name)];
+  // 絞り込みに出す名前でも、そのサイトのすべてのレシピが見つかるようにする。
+  return [source.name, names.get(source.key), source.host, new URL(source.url).hostname].map(normalize);
 }
 
-export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
+export function scoreRecipe(recipe, query, index = EMPTY_INDEX, names = new Map()) {
   if (!query) return 0;
   const queries = index.queryTerms(query);
   const matches = (terms) => terms.some((term) => queries.some((q) => term.includes(q)));
@@ -29,17 +27,19 @@ export function scoreRecipe(recipe, query, index = EMPTY_INDEX) {
   if (matches((recipe.categories ?? []).map(normalize))) return 60;
   if (matches(ingredientTerms(recipe.ingredients, index))) return 40;
   if (matches((recipe.tags ?? []).map(normalize))) return 20;
+  if (matches(sourceTerms(recipe, names))) return 10;
   return -1;
 }
 
-export function filterRecipes(recipes, filters = {}, index = EMPTY_INDEX) {
+export function filterRecipes(recipes, filters = {}, index = EMPTY_INDEX, names = new Map()) {
   const query = normalize(filters.query);
   const mainIngredients = filters.mainIngredients ?? [];
   return recipes
-    .map((recipe) => ({ recipe, score: scoreRecipe(recipe, query, index) }))
+    .map((recipe) => ({ recipe, score: scoreRecipe(recipe, query, index, names) }))
     .filter(({ recipe, score }) => {
       if (query && score < 0) return false;
       if (filters.category && !(recipe.categories ?? []).includes(filters.category)) return false;
+      if (filters.source && recipeSource(recipe).key !== filters.source) return false;
       if (!mainIngredients.length) return true;
       const names = index.filterItems(recipe).map((item) => item.filterName);
       return mainIngredients.every((name) => names.includes(name));

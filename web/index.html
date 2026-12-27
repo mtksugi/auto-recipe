@@ -27,7 +27,7 @@
           <input id="searchInput" type="search" placeholder="材料や料理名で探す（例：豚肉）" autocomplete="off">
         </label>
         <div class="filter-bar">
-          <button id="filterToggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="filterPanel">カテゴリ・材料で絞り込む</button>
+          <button id="filterToggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="filterPanel">カテゴリ・材料・引用元で絞り込む</button>
           <div id="activeFilters" class="active-filters"></div>
         </div>
         <p id="ingredientListNotice" class="list-notice" hidden>食材リストを読み込めませんでした。材料での絞り込みが正しく働かないことがあります。ページを読み込み直してください。</p>
@@ -43,6 +43,10 @@
               <button id="organizeButton" class="filter-toggle" type="button">食材名を整理する</button>
             </div>
             <div id="ingredientFilters" class="ingredient-filters"></div>
+          </div>
+          <div id="sourceFilterGroup" class="filter-group" hidden>
+            <h2>引用元</h2>
+            <div id="sourceFilters" class="chips"></div>
           </div>
         </div>
         <p id="resultCount" class="result-count"></p>
