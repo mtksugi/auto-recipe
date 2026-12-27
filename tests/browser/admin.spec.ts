@@ -282,8 +282,13 @@ test("変換が途中で止まったら、続きから試せる", async ({ page 
   let unmarked = 1;
   let online = false;
   let finishCheck = () => {};
+  let finishCount = () => {};
   let checked = Promise.resolve();
-  await page.route("**/api/step-amounts", (route) => route.fulfill({ json: { unmarked } }));
+  let counted = Promise.resolve();
+  await page.route("**/api/step-amounts", async (route) => {
+    await counted;
+    await route.fulfill({ json: { unmarked } });
+  });
   await page.route("**/api/step-amounts/convert", async (route) => {
     if (!online) return route.abort();
     unmarked = 0;
@@ -303,9 +308,13 @@ test("変換が途中で止まったら、続きから試せる", async ({ page 
   await expect(convertAll).toBeEnabled();
 
   checked = new Promise((resolve) => { finishCheck = resolve; });
+  counted = new Promise((resolve) => { finishCount = resolve; });
   await recheck.click();
   await expect(convertAll).toBeDisabled();
   finishCheck();
+  await expect(recheck).toBeVisible();
+  await expect(recheck).toBeDisabled();
+  finishCount();
   await expect(convertAll).toBeEnabled();
   await expect(recheck).toBeVisible();
 
