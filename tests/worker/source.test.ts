@@ -7,12 +7,12 @@ import { environment, MemoryBucket, recipe } from "./fixtures";
 
 const env = { OPENAI_MODEL: "test-model", OPENAI_API_KEY: "test-key" } as Env;
 
-function stubFetch(source: Partial<Recipe["source"]>, youtube: () => Promise<Response>) {
+function stubFetch(source: Partial<Recipe["source"]>, youtube: (video: string) => Promise<Response>) {
   const base = recipe("sample", "見本の煮物");
   const output = { ...base, source: { ...base.source, ...source } };
   const fetcher = vi.fn(async (input: string) => new URL(input).hostname === "api.openai.com"
     ? Response.json({ output_text: JSON.stringify(output) })
-    : youtube());
+    : youtube(new URL(input).searchParams.get("url")!));
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 }
@@ -81,22 +81,55 @@ describe("取り込んだレシピの引用元", () => {
   };
   const video = "https://youtu.be/saved";
 
+  const channels: Record<string, { author_name: string; author_url: string }> = {
+    "https://youtu.be/sample": { author_name: "見本チャンネル【毎日更新】", author_url: "https://www.youtube.com/@sample" },
+    "https://youtu.be/saved": { author_name: "見本チャンネル【毎日更新】", author_url: "https://www.youtube.com/@sample" },
+    "https://youtu.be/other": { author_name: "見本チャンネル", author_url: "https://www.youtube.com/@other" },
+  };
+  // 一覧にない動画は、削除されたものとして扱う。
+  const byVideo = async (url: string) => channels[url] ? Response.json(channels[url]) : new Response("Not Found", { status: 404 });
+  const deleted = "https://youtu.be/deleted";
+  const other = "https://youtu.be/other";
+
   it.each([
-    ["チャンネル名に含まれる名前を使う", [saved(video, "見本")], "見本"],
-    ["最も長い名前を使う", [saved(video, "見本"), saved(video, "見本チャン")], "見本チャン"],
-    ["別のチャンネルの名前は使わない", [saved(video, "別の料理人")], "見本チャンネル"],
+    ["元の名前に含まれない名前も使う", [saved(video, "花子のごはん")], "花子のごはん"],
+    ["直した名前を、自動で付いた名前より優先する", [saved(video, "見本チャンネル"), saved(video, "見本チャンネル"), saved(video, "見本")], "見本"],
+    ["名前が含まれていても、別のチャンネルなら使わない", [saved(other, "見本")], "見本チャンネル"],
+    ["動画が削除されていれば、含まれる最も長い名前を使う", [saved(deleted, "見本"), saved(deleted, "見本チャン")], "見本チャン"],
+    ["動画が削除されていて、名前も含まれなければ使わない", [saved(deleted, "別の料理人")], "見本チャンネル"],
+    ["1文字の名前が含まれるだけでは使わない", [saved(deleted, "見")], "見本チャンネル"],
     ["YouTube以外のサイトの名前は使わない", [saved("https://example.com/", "見本")], "見本チャンネル"],
-    ["1文字の名前は使わない", [saved(video, "見")], "見本チャンネル"],
     ["まだ保存したレシピがない", null, "見本チャンネル"],
-  ])("保存済みの短い名前にそろえる: %s", async (_, recipes, expected) => {
-    stubFetch({ site: "YouTube" }, channel);
+  ])("YouTubeの保存済みの名前を引き継ぐ: %s", async (_, recipes, expected) => {
+    stubFetch({ site: "YouTube" }, byVideo);
     const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => recipes);
     expect(source.site).toBe(expected);
   });
 
+  it("保存済みの名前が多くても、チャンネルを調べる通信は30回までにする", async () => {
+    const fetcher = stubFetch({ site: "YouTube" }, byVideo);
+    const recipes = Array.from({ length: 40 }, (_, index) => saved(`https://youtu.be/v${index}`, `料理人${index}`));
+    await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => recipes);
+    // OpenAIと、取り込む動画の2回を加える。
+    expect(fetcher).toHaveBeenCalledTimes(32);
+  });
+
+  const page = "https://www.example.com/new";
+  it.each([
+    ["同じドメインで直した名前を使う", page, [saved("https://example.com/old", "花子のごはん")], "花子のごはん"],
+    ["最も多い名前を使う", page, [saved("https://example.com/1", "見本"), saved("https://example.com/2", "花子"), saved("https://example.com/3", "花子")], "花子"],
+    ["名前の欄にドメインが入っているだけなら使わない", page, [saved("https://example.com/old", "example.com")], "AIが読んだ名前"],
+    ["別のドメインの名前は使わない", page, [saved("https://other.example/old", "花子のごはん")], "AIが読んだ名前"],
+    ["多くの発信者がいるサイトでは使わない", "https://note.com/hanako/n/1", [saved("https://note.com/taro/n/1", "タロウ")], "AIが読んだ名前"],
+  ])("サイトの保存済みの名前を引き継ぐ: %s", async (_, url, recipes, expected) => {
+    stubFetch({ site: "AIが読んだ名前" }, byVideo);
+    const { source } = await normalizeRecipe({ url }, env, async () => recipes);
+    expect(source.site).toBe(expected);
+  });
+
   it("名前に続く説明にある、別の人の名前は使わない", async () => {
-    stubFetch({ site: null }, async () => Response.json({ author_name: "花子｜料理人タロウの弟子" }));
-    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(video, "料理人タロウ")]);
+    stubFetch({ site: null }, async (url) => url === deleted ? new Response("Not Found", { status: 404 }) : Response.json({ author_name: "花子｜料理人タロウの弟子" }));
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(deleted, "料理人タロウ")]);
     expect(source.site).toBe("花子");
   });
 

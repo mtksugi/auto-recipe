@@ -41,20 +41,6 @@ export function recipeSource(recipe) {
   return { key: SHARED_HOSTS.includes(host) ? `${host}/${normalize(name)}` : host, name, named, url, host, filename: null };
 }
 
-/**
- * 保存済みのYouTubeの引用元の名前のうち、チャンネル名に含まれる最も長いもの。
- * 1文字の名前とサービス名は、別のチャンネルにも含まれやすいため使わない。
- * @returns {string | null}
- */
-export function savedChannelName(channel, recipes) {
-  const target = normalize(channel);
-  return recipes.map(recipeSource)
-    .filter(({ host, named }) => host === YOUTUBE && named)
-    .map(({ name }) => ({ name, text: normalize(name) }))
-    .filter(({ text }) => text.length > 1 && text !== "youtube" && target.includes(text))
-    .sort((a, b) => b.text.length - a.text.length)[0]?.name ?? null;
-}
-
 /** 画面に出す名前。名前がないレシピでも、同じサイトのほかのレシピから分かれば、その名前を使う。 */
 export function displaySourceName({ key, name, named, url }, names) {
   return named || !url ? name : names.get(key) ?? name;
@@ -82,4 +68,26 @@ export function sourceOptions(recipes, names) {
   for (const { key } of recipes.map(recipeSource)) counts.set(key, (counts.get(key) ?? 0) + 1);
   return [...counts].map(([key, count]) => ({ key, name: names.get(key), count }))
     .sort((a, b) => (a.key === NO_URL) - (b.key === NO_URL) || b.count - a.count || a.name.localeCompare(b.name, "ja"));
+}
+
+/**
+ * 同じサイトのレシピに保存されている名前。多くの発信者がいるサイトは、ドメインだけでは同じ引用元か分からないため探さない。
+ * @returns {string | null}
+ */
+export function savedSiteName(url, recipes) {
+  const host = siteHost(url);
+  if (SHARED_HOSTS.includes(host)) return null;
+  return mostCommon(recipes.map(recipeSource).filter((source) => source.host === host && source.named).map(({ name }) => name)) ?? null;
+}
+
+/**
+ * YouTubeのレシピに保存されている名前と、その名前の動画を1つずつ、レシピの多い順に返す。サービス名だけのものは除く。
+ * @returns {{ name: string, url: string }[]}
+ */
+export function savedChannels(recipes) {
+  const videos = new Map();
+  for (const { host, named, name, url } of recipes.map(recipeSource)) {
+    if (host === YOUTUBE && named && normalize(name) !== "youtube") videos.set(name, [...(videos.get(name) ?? []), url]);
+  }
+  return [...videos].sort((a, b) => b[1].length - a[1].length).map(([name, urls]) => ({ name, url: urls[0] }));
 }
