@@ -1,19 +1,24 @@
 import { displayAmount, escapeHtml, parseNumber, scaledAmount } from "./recipe.js";
 
 const DIGIT = "\\d０-９¼-¾⅐-⅞";
-// 注意文で探す、手順の文中の分量。「1個」「2枚」は人数で変わらない使い方が多いため、重さ、容量、さじ、カップ、合だけを探す。
+// 注意文で探す、手順の文中の分量。「1個」「2枚」は人数で変わらない使い方が多いため、材料名の直後にある場合だけ探す。
 const NUMBER = `[${DIGIT}](?:[${DIGIT}.．/／と]*[${DIGIT}])?`;
 const RANGE = `${NUMBER}(?:\\s*[〜～]\\s*${NUMBER})?`;
 const UNITS = "kg|㎏|g|ｇ|グラム|ml|mL|ｍｌ|㎖|cc|dl|L|l|ℓ|リットル|カップ|合(?!わ|炊)";
 const WRITTEN = new RegExp(`(?:大さじ|小さじ|カップ)\\s*約?${RANGE}|${RANGE}\\s*(?:${UNITS})(?![a-zA-Z])`, "g");
 // 数の続きの途中で切れた語は、別の数として換算してしまうため使わない。
-const NUMBER_BEFORE = new RegExp(`[${DIGIT}](?:[.．,，/／と]|\\s)*$|[〜～~]\\s*$|[${DIGIT}]\\s*[-−–]\\s*$`);
-const NUMBER_AFTER = new RegExp(`^(?:[${DIGIT}〜～~半]|(?:[.．,，/／と\\-−–]|\\s)+[${DIGIT}])`);
+const NUMBER_BEFORE = new RegExp(`[${DIGIT}](?:[.．,，/／と]|\\s)*$|(?:[〜～~]|から|ないし)\\s*$|[${DIGIT}]\\s*[-−–]\\s*$`);
+const NUMBER_AFTER = new RegExp(`^(?:[${DIGIT}〜～~]|半(?!分)|と半分|(?:から|ないし)[${DIGIT}]|(?:[.．,，/／と\\-−–]|\\s)+[${DIGIT}])`);
 // 1つあたりの量と、器具の大きさは人数で変わらない。
-const PER_ITEM = new RegExp(`(?:^|[^${DIGIT}])[1１一](?:個|枚|本|切れ|人分?)(あたり|当たり)?(?:を|が|は)?約?\\s*$`);
+const PER_ITEM = new RegExp(`(?:^|[^${DIGIT}])[1１一](?:個|枚|本|切れ|人[分前]?)(あたり|当たり)?(?:を|が|は)?約?\\s*$`);
 const PER_ITEM_AFTER = /^\s*(?:くらい|ぐらい|ほど|程度|位)?(?:ずつ|に)/;
-const FIXED_AFTER = /^\s*(?:(?:くらい|ぐらい|ほど|程度|位)?ずつ|の(?:鍋|フライパン|ボウル|容器|型|計量))/;
-const FIXED_UNIT = /^\s*(?:分|秒|時間|日|度|°|cm|mm|m$|センチ|ミリ(?!リットル)|等分|%|人|倍|回|w|ワット|番|段)/i;
+// 「しょうゆとみりんを大さじ1ずつ加える」の「ずつ」は材料ごとの量なので、人数で変わる。
+const FIXED_AFTER = /^\s*(?:(?:くらい|ぐらい|ほど|程度|位)?ずつ(?:に|、)?(?:分け|丸め|取|とり|流|のせ|切|包|盛|焼)|の(?:鍋|フライパン|ボウル|容器|型|計量))/;
+const FIXED_UNIT = /^\s*(?:分|秒|時間|日|晩|週|[かヶカケ]月|度|°|cm|mm|m$|センチ|ミリ(?!リットル)|等分|%|人|倍|回|w|ワット|番|段)/i;
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 function plainNumber(value) {
   return value
@@ -40,7 +45,7 @@ function scaledText(text, factor) {
 /** 「1個30gずつ」のような1つあたりの量や「2Lの鍋」のような器具の大きさは、人数で変わらない。 */
 function isFixedAmount(before, after) {
   const perItem = before.match(PER_ITEM);
-  return FIXED_AFTER.test(after) || Boolean(perItem && (perItem[1] || /人分?約?\s*$/.test(before) || PER_ITEM_AFTER.test(after)));
+  return FIXED_AFTER.test(after) || Boolean(perItem && (perItem[1] || /人[分前]?約?\s*$/.test(before) || PER_ITEM_AFTER.test(after)));
 }
 
 function canScale(mark, text) {
@@ -128,13 +133,22 @@ export function stepHtml(step, recipe, servings) {
     .join("");
 }
 
+function writtenAmounts(text, recipe) {
+  const counted = (recipe.ingredients ?? []).filter((item) => item.scalable && item.name && item.unit).flatMap((item) => {
+    const pattern = new RegExp(`(${escapeRegExp(item.name)}\\s*)(${RANGE}\\s*${escapeRegExp(item.unit)})`, "g");
+    return [...text.matchAll(pattern)].map((match) => ({ index: match.index + match[1].length, text: match[2] }));
+  });
+  const found = [...text.matchAll(WRITTEN)].map((match) => ({ index: match.index, text: match[0] }));
+  return [...found, ...counted.filter((match) => !found.some((other) => other.index === match.index))].sort((a, b) => a.index - b.index);
+}
+
 /** 文中の分量のうち、人数に連動しないもの。 */
 function fixedAmounts(step, recipe) {
   const marks = usableMarks(step, recipe).filter((mark) => mark.use === "written");
-  return [...step.text.matchAll(WRITTEN)]
-    .filter((match) => !isFixedAmount(step.text.slice(0, match.index), step.text.slice(match.index + match[0].length)))
-    .filter((match) => !marks.some((mark) => mark.start < match.index + match[0].length && match.index < mark.start + mark.text.length))
-    .map((match) => match[0]);
+  return writtenAmounts(step.text, recipe)
+    .filter((match) => !isFixedAmount(step.text.slice(0, match.index), step.text.slice(match.index + match.text.length)))
+    .filter((match) => !marks.some((mark) => mark.start < match.index + match.text.length && match.index < mark.start + mark.text.length))
+    .map((match) => match.text);
 }
 
 /** 人数を変えたとき、手順に元の人数の分量が残っていれば知らせる文。 */

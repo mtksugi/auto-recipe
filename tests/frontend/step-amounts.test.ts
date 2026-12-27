@@ -105,6 +105,10 @@ describe("step amounts", () => {
     ["水1,000mlを加える", "000ml"],
     ["水2-1/2カップを加える", "2-1/2カップ"],
     ["水1/0カップを加える", "1/0カップ"],
+    ["水2カップと半分を加える", "2カップ"],
+    ["水大さじ1から2を加える", "大さじ1"],
+    ["1人前200mlを注ぐ", "200ml"],
+    ["1晩おく", "1晩"],
     ["10分煮る", "10分"],
     ["180℃で焼く", "180℃"],
     ["1cm角に切る", "1cm"],
@@ -121,6 +125,13 @@ describe("step amounts", () => {
     const text = "水1カップ、しょうゆ大さじ1、水1⅛カップと水2カップで10分煮る。";
     const marks = [mark(text, "1カップ", ["water"], "written"), mark(text, "大さじ1", ["soy"], "written"), mark(text, "1⅛カップ", ["water"], "written"), mark(text, "2カップ", ["water"], "written")];
     expect(shown(text, marks, 4)).toBe("水2カップ、しょうゆ大さじ2、水約2.3カップと水4カップで10分煮る。");
+  });
+
+  it.each([
+    ["しょうゆと水を大さじ1ずつ加える", "大さじ1", "しょうゆと水を大さじ2ずつ加える"],
+    ["水2個半分に切る", "2個", "水4個半分に切る"],
+  ])("scales %s", (text, word, expected) => {
+    expect(shown(text, [mark(text, word, ["water"], "written")], 4)).toBe(expected);
   });
 
   it("adds a share only when it can be calculated", () => {
@@ -159,12 +170,19 @@ describe("step amounts", () => {
     expect(fixedAmountsNotice({ ...recipeWith(text), servings: null }, null)).toBe("");
   });
 
-  it.each(["2Lの鍋", "5合炊きの釜", "1個約30gに丸め", "1枚あたり50g流し", "1人分100gを盛り", "20gくらいずつ分け", "2合わせ調味料", "3cmに切り180℃で10分焼き"])(
+  it("warns about counts only right after a scalable ingredient", () => {
+    const egg = { id: "egg", name: "卵(M)", amount: "1", unit: "個", scalable: true };
+    const notice = (text: string) => fixedAmountsNotice({ servings: 2, ingredients: [egg, ...ingredients], steps: [{ number: 1, text }] }, 4);
+    expect(notice("卵(M)1個を割る。")).toBe("手順に書かれた分量は、元の2人分のままです。");
+    expect(notice("生地を1個ずつ丸める。唐辛子1本を入れる。")).toBe("");
+  });
+
+  it.each(["2Lの鍋", "5合炊きの釜", "1個約30gに丸め", "1枚あたり50g流し", "1人分100gを盛り", "20gくらいずつ分け", "1個20gずつ", "2合わせ調味料", "3cmに切り180℃で10分焼き"])(
     "does not warn about %s",
     (text) => expect(fixedAmountsNotice(recipeWith(text), 4)).toBe(""),
   );
 
-  it.each(["水200ｍｌ", "水200㎖", "水1リットル", "水1l", "塩10グラム", "米2合", "酢大さじ２", "酢大さじ約1", "水1ℓ", "鶏もも肉1枚300gを切る", "卵11個600gを割る"])(
+  it.each(["水200ｍｌ", "水200㎖", "水1リットル", "水1l", "塩10グラム", "米2合", "酢大さじ２", "酢大さじ約1", "水1ℓ", "鶏もも肉1枚300gを切る", "卵11個600gを割る", "酢とみりんを大さじ1ずつ加える", "水200mlと唐辛子を加える"])(
     "warns about %s",
     (text) => expect(fixedAmountsNotice(recipeWith(text), 4)).toBe("手順に書かれた分量は、元の2人分のままです。"),
   );
