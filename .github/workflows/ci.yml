@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
+# refごとに待ち行列を分ける。mainの実行は順番に進み、待機中の実行は、より新しいmainの実行にだけ置き換わる。
 concurrency:
-  group: auto-recipe-production
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -38,7 +39,7 @@ jobs:
           fail-on-severity: high
 
   deploy:
-    if: github.event_name != 'pull_request' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
     needs: verify
     runs-on: ubuntu-latest
     environment: production
