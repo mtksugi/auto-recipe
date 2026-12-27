@@ -288,12 +288,12 @@ async function reportCheck() {
   $("#recheckBackup").hidden = Boolean(check) && !interrupted;
 }
 
-function disableConversion(disabled) {
-  [$("#convertTrial"), $("#convertAll")].forEach((item) => { item.disabled = disabled; });
+function disableConversionCard(disabled) {
+  [$("#convertTrial"), $("#convertAll"), $("#recheckBackup")].forEach((item) => { item.disabled = disabled; });
 }
 
 async function convert(button, trial) {
-  disableConversion(true);
+  disableConversionCard(true);
   $("#recheckBackup").hidden = true;
   $("#convertedList").replaceChildren();
   try {
@@ -314,7 +314,7 @@ async function convert(button, trial) {
   // 応答だけが途切れて、変換は終わっていることもあるため、止まったときも照らし合わせる。
   await reportCheck();
   await showConversion().catch(console.error);
-  disableConversion(false);
+  disableConversionCard(false);
   // 押したボタンがなくなったら、結果の文へ操作位置を移す。
   (button.offsetParent ? button : $("#conversionStatus")).focus();
 }
@@ -322,10 +322,10 @@ async function convert(button, trial) {
 $("#convertTrial").addEventListener("click", (event) => convert(event.currentTarget, true));
 $("#convertAll").addEventListener("click", (event) => convert(event.currentTarget, false));
 $("#recheckBackup").addEventListener("click", async () => {
-  disableConversion(true);
+  disableConversionCard(true);
   await reportCheck();
   await showConversion().catch(console.error);
-  disableConversion(false);
+  disableConversionCard(false);
   $("#conversionStatus").focus();
 });
 
