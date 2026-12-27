@@ -1,6 +1,7 @@
-import { updateIngredient, updateStep } from "./admin-model.js";
+import { dropStaleAmounts, updateIngredient, updateStep } from "./admin-model.js";
 import { configureEditNavigation } from "./admin-edit.js";
 import { saveRecipeAndRedirect } from "./admin-save.js";
+import { stepSegments, unmarkedIngredients } from "./step-amounts.js";
 
 const $ = (selector) => document.querySelector(selector);
 let candidate = null;
@@ -59,6 +60,7 @@ function renderEditor(recipe) {
   $("#notesInput").value = (recipe.notes ?? []).join("\n");
   renderIngredients(recipe.ingredients ?? []);
   renderSteps(recipe.steps ?? []);
+  renderStepAmounts();
   $("#editor").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -93,7 +95,7 @@ function renderIngredients(items) {
     const row = document.createElement("div"); row.className = "ingredient-row"; row.dataset.id = item.id ?? "";
     row.append(rowInput(item.name, "材料名"), rowInput(item.amount, "分量"), rowInput(item.unit, "単位"));
     const label = document.createElement("label"); const check = document.createElement("input"); check.type = "checkbox"; check.checked = item.scalable !== false; label.append(check, "換算"); row.append(label);
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "remove-button"; remove.textContent = "削除"; remove.addEventListener("click", () => row.remove()); row.append(remove); root.append(row);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "remove-button"; remove.textContent = "削除"; remove.addEventListener("click", () => { row.remove(); renderStepAmounts(); }); row.append(remove); root.append(row);
   });
 }
 
@@ -108,8 +110,29 @@ function appendStepRow(root, item, numberValue, originalIndex) {
   const row = document.createElement("div"); row.className = "step-row"; row.dataset.originalIndex = originalIndex;
   const number = document.createElement("span"); number.className = "step-number"; number.textContent = numberValue;
   const text = document.createElement("textarea"); text.rows = 2; text.value = item.text ?? "";
-  const remove = document.createElement("button"); remove.type = "button"; remove.className = "remove-button"; remove.textContent = "削除"; remove.addEventListener("click", () => row.remove());
-  row.append(number, text, remove); root.append(row);
+  const remove = document.createElement("button"); remove.type = "button"; remove.className = "remove-button"; remove.textContent = "削除"; remove.addEventListener("click", () => { row.remove(); renderStepAmounts(); });
+  const amounts = document.createElement("div"); amounts.className = "step-amounts";
+  const label = document.createElement("label"); const check = document.createElement("input"); check.type = "checkbox"; check.checked = !item.amounts_off; label.append(check, "分量を添える");
+  const preview = document.createElement("p"); preview.className = "step-preview";
+  amounts.append(label, preview);
+  row.append(number, text, remove, amounts); root.append(row);
+}
+
+/** 手順に添える分量を、保存したあとの表示と同じ文で確かめられるようにする。 */
+function renderStepAmounts() {
+  const recipe = collectRecipe();
+  const pending = recipe.steps.some((step) => !step.amounts);
+  const rows = [...document.querySelectorAll("#stepsEditor .step-row")].filter((row) => row.querySelector("textarea").value.trim());
+  rows.forEach((row, index) => {
+    const step = recipe.steps[index];
+    const preview = row.querySelector(".step-preview");
+    const shown = stepSegments(step, recipe, recipe.servings).map((segment) => segment.text).join("");
+    preview.textContent = shown === step.text ? "" : `表示: ${shown}`;
+  });
+  const unmarked = unmarkedIngredients(recipe).map((item) => item.name);
+  $("#amountsHelp").textContent = pending
+    ? "保存すると、材料欄の分量を手順に添えます。"
+    : unmarked.length ? `手順に分量を添えていない材料: ${unmarked.join("、")}` : "";
 }
 
 function collectRecipe() {
@@ -132,9 +155,12 @@ function collectRecipe() {
   }).filter((item) => item.name);
   recipe.steps = [...document.querySelectorAll("#stepsEditor .step-row")].map((row, index) => {
     const original = (candidate?.steps ?? [])[Number(row.dataset.originalIndex)];
-    return updateStep(original, row.querySelector("textarea").value.trim(), index + 1);
+    return updateStep(original, {
+      text: row.querySelector("textarea").value.trim(),
+      amountsOff: !row.querySelector('input[type="checkbox"]').checked,
+    }, index + 1);
   }).filter((item) => item.text);
-  return recipe;
+  return dropStaleAmounts(candidate, recipe);
 }
 
 $("#importForm").addEventListener("submit", async (event) => {
@@ -160,12 +186,13 @@ $("#addStep").addEventListener("click", () => {
   const root = $("#stepsEditor");
   appendStepRow(root, { text: "" }, root.querySelectorAll(".step-row").length + 1, -1);
 });
+$("#recipeForm").addEventListener("input", renderStepAmounts);
 $("#recipeForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const submitButton = event.submitter;
   if (submitButton) submitButton.disabled = true;
   $("#saveError").textContent = "";
-  setStatus("保存中です。");
+  $("#saveStatus").textContent = "保存中です。手順に分量を添えるため、数十秒かかることがあります。";
   try {
     const recipe = collectRecipe();
     await saveRecipeAndRedirect(recipe, {
@@ -173,7 +200,7 @@ $("#recipeForm").addEventListener("submit", async (event) => {
       storage: sessionStorage,
       navigate: (url) => { window.location.href = url; },
     });
-  } catch (error) { setStatus("保存できませんでした。", true); $("#saveError").textContent = error.message; }
+  } catch (error) { $("#saveStatus").textContent = ""; setStatus("保存できませんでした。", true); $("#saveError").textContent = error.message; }
   finally { if (submitButton) submitButton.disabled = false; }
 });
 

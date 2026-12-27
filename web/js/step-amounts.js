@@ -48,7 +48,8 @@ function isFixedAmount(before, after) {
   return FIXED_AFTER.test(after) || Boolean(perItem && (perItem[1] || perItem[2] || PER_ITEM_AFTER.test(after)));
 }
 
-function canScale(mark, text) {
+/** 文中の分量の印を、人数に合わせて変えてよいか。 */
+export function canScale(mark, text) {
   const before = text.slice(0, mark.start);
   const after = text.slice(mark.start + mark.text.length);
   return scaledText(mark.text, 1) != null && !NUMBER_BEFORE.test(before) && !NUMBER_AFTER.test(after) && !isFixedAmount(before, after);
@@ -96,10 +97,13 @@ function ingredientLabel(ingredient, mark, factor) {
   return amount;
 }
 
+// 「A」や「調味料」のようにまとめて指す語では、1つだけに添えるときも、どの材料の分量かを示す。
+const GROUP_WORD = /^[A-ZＡ-Ｚ]$|材料|調味料|たれ|タレ|ソース/;
+
 function addedText(mark, recipe, factor) {
   const labels = markedIngredients(mark, recipe).map((item) => {
     const label = ingredientLabel(item, mark, factor);
-    if (mark.ingredient_refs.length === 1) return label;
+    if (mark.ingredient_refs.length === 1 && (!GROUP_WORD.test(mark.text) || item.name.includes(mark.text))) return label;
     return `${item.name}${/^[\d約]/.test(label) ? " " : ""}${label}`;
   });
   return `（${labels.join("、")}）`;
@@ -143,12 +147,27 @@ function writtenAmounts(text, recipe) {
 }
 
 /** 文中の分量のうち、人数に連動しないもの。 */
-function fixedAmounts(step, recipe) {
+export function fixedAmounts(step, recipe) {
   const marks = usableMarks(step, recipe).filter((mark) => mark.use === "written");
   return writtenAmounts(step.text, recipe)
     .filter((match) => !isFixedAmount(step.text.slice(0, match.index), step.text.slice(match.index + match.text.length)))
     .filter((match) => !marks.some((mark) => mark.start < match.index + match.text.length && match.index < mark.start + mark.text.length))
     .map((match) => match.text);
+}
+
+/** 文中の分量が、材料欄の全量と同じか。同じなら、前に使った材料をもう一度指しているだけとみなす。 */
+export function isFullAmount(text, ingredient) {
+  const plain = (value) => plainNumber(String(value ?? "")).replace(/\s/g, "");
+  return ["", ingredient.unit].some((unit) => plain(text) === plain(`${unit ?? ""}${ingredient.amount}`))
+    || plain(text) === plain(`${ingredient.amount}${ingredient.unit ?? ""}`);
+}
+
+/** 印を付け終えたレシピで、どの手順にも印がない材料。 */
+export function unmarkedIngredients(recipe) {
+  const steps = recipe.steps ?? [];
+  if (!steps.length || !steps.every((step) => step.amounts)) return [];
+  const marked = new Set(steps.flatMap((step) => step.amounts.flatMap((mark) => mark.ingredient_refs)));
+  return (recipe.ingredients ?? []).filter((item) => !marked.has(item.id));
 }
 
 /** 人数を変えたとき、手順に元の人数の分量が残っていれば知らせる文。 */

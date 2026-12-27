@@ -13,19 +13,33 @@ export function updateIngredient(original, edits, fallbackId) {
   };
 }
 
-export function updateStep(original, text, number) {
-  const { amounts, ...rest } = original ?? {};
-  return {
-    ...rest,
-    // 分量の印は文中の位置を指すため、文を変えたら捨てる。
-    ...(amounts && text === original.text ? { amounts } : {}),
+export function updateStep(original, { text, amountsOff }, number) {
+  const step = {
+    ...original,
     number,
     text,
     ingredient_refs: original?.ingredient_refs ?? [],
     time_minutes: original?.time_minutes ?? null,
   };
+  delete step.amounts_off;
+  return amountsOff ? { ...step, amounts_off: true } : step;
 }
 
+function withoutAmounts(step) {
+  const next = { ...step };
+  delete next.amounts;
+  return next;
+}
+
+/** 分量の印はレシピ全体で決まるため、材料か手順が変わったら、変えていない手順の印も捨てて付け直す。 */
+export function dropStaleAmounts(original, recipe) {
+  const basis = (value) => JSON.stringify([
+    (value?.ingredients ?? []).map(({ id, name, amount, unit }) => [id, name, amount, unit]),
+    (value?.steps ?? []).map(({ text }) => text),
+  ]);
+  if (basis(original) === basis(recipe)) return recipe;
+  return { ...recipe, steps: recipe.steps.map(withoutAmounts) };
+}
 
 export function editRecipeId(location) {
   return new URL(location.href).searchParams.get("recipe")?.trim() || "";

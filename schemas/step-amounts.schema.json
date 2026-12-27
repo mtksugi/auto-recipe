@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StepAmounts",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mentions", "amounts"],
+  "properties": {
+    "mentions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["step", "phrase", "occurrence", "role", "ingredient_ids", "share"],
+        "properties": {
+          "step": { "type": "integer" },
+          "phrase": { "type": "string" },
+          "occurrence": { "type": "integer" },
+          "role": { "type": "string", "enum": ["use", "add_more", "again"] },
+          "ingredient_ids": { "type": "array", "items": { "type": "string" } },
+          "share": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "amounts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["step", "text", "occurrence", "ingredient_id"],
+        "properties": {
+          "step": { "type": "integer" },
+          "text": { "type": "string" },
+          "occurrence": { "type": "integer" },
+          "ingredient_id": { "type": "string" }
+        }
+      }
+    }
+  }
+}

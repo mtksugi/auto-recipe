@@ -54,16 +54,42 @@ test("画面が知らない項目は、材料や手順を追加して保存し�
   });
 });
 
-test("手順の分量の印は、文を変えた手順だけ捨てて保存する", async ({ page, request }) => {
+test("手順に添える分量を編集画面で確かめ、手順ごとに外せる", async ({ page, request }) => {
+  await saveRecipe(request, markedStew);
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  const previews = page.locator(".step-preview");
+  await expect(previews).toHaveText(["表示: 水（200ml）を加えて沸騰させる。", ""]);
+  await expect(page.locator("#amountsHelp")).toBeEmpty();
+
+  await page.getByLabel("分量を添える").first().uncheck();
+  await expect(previews.first()).toBeEmpty();
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page.locator(".step-text").first()).toHaveText("水を加えて沸騰させる。");
+
+  const saved = (await listRecipes(request)).find(({ id }) => id === markedStew.id);
+  expect(saved?.steps).toEqual([{ ...markedStew.steps[0], amounts_off: true }, markedStew.steps[1]]);
+  await page.getByRole("link", { name: "編集" }).click();
+  await expect(page.getByLabel("分量を添える").first()).not.toBeChecked();
+});
+
+test("手順に分量を添えていない材料を、編集画面で知らせる", async ({ page, request }) => {
+  await saveRecipe(request, { ...markedStew, steps: [markedStew.steps[0]] });
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  await expect(page.locator("#amountsHelp")).toHaveText("手順に分量を添えていない材料: しょうゆ");
+});
+
+test("材料か手順を変えると、分量の印をすべて捨てて保存する", async ({ page, request }) => {
   await saveRecipe(request, markedStew);
   await page.goto(`/admin.html?recipe=${markedStew.id}`);
   await page.locator("#stepsEditor textarea").nth(1).fill("しょうゆを加える。");
+  await expect(page.locator(".step-preview")).toHaveText(["", ""]);
+  await expect(page.locator("#amountsHelp")).toHaveText("保存すると、材料欄の分量を手順に添えます。");
   await page.getByRole("button", { name: "この内容で保存" }).click();
-  await expect(page.locator(".step-text")).toHaveText(["水（200ml）を加えて沸騰させる。", "しょうゆを加える。"]);
+  // この環境ではAIを使わないため、印のないまま元の文で表示する。
+  await expect(page.locator(".step-text")).toHaveText(["水を加えて沸騰させる。", "しょうゆを加える。"]);
 
   const saved = (await listRecipes(request)).find(({ id }) => id === markedStew.id);
-  expect(saved?.steps[0]).toEqual(markedStew.steps[0]);
-  expect(saved?.steps[1]).not.toHaveProperty("amounts");
+  for (const step of saved!.steps) expect(step).not.toHaveProperty("amounts");
 });
 
 test("保存に失敗すると、入力を残して理由を表示する", async ({ page }) => {
