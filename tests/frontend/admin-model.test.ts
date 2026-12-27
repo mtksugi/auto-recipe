@@ -35,6 +35,24 @@ describe("admin editor model", () => {
     });
   });
 
+  it("keeps fields the editor does not know", () => {
+    const ingredient = {
+      id: "egg", name: "卵", reading: "", aliases: [], amount: "2", unit: "個", scalable: true, section: null, future: { value: 1 },
+    };
+    const step = { number: 1, text: "炒める", ingredient_refs: [], time_minutes: null, future: ["value"] };
+
+    expect(updateIngredient(ingredient, { name: "卵", amount: "3", unit: "個", scalable: true }, "fallback"))
+      .toEqual({ ...ingredient, amount: "3" });
+    expect(updateStep(step, "弱火で炒める", 2)).toEqual({ ...step, text: "弱火で炒める", number: 2 });
+  });
+
+  it("creates complete new ingredients and steps", () => {
+    expect(updateIngredient(undefined, { name: "塩", amount: "", unit: "", scalable: false }, "ingredient_1")).toEqual({
+      id: "ingredient_1", name: "塩", reading: "", aliases: [], amount: null, unit: null, scalable: false, section: null,
+    });
+    expect(updateStep(undefined, "混ぜる", 1)).toEqual({ number: 1, text: "混ぜる", ingredient_refs: [], time_minutes: null });
+  });
+
   it("reads an encoded recipe id from the edit URL", () => {
     expect(editRecipeId({ href: "https://example.com/admin.html?recipe=special%2Fid" })).toBe("special/id");
     expect(editRecipeId({ href: "https://example.com/admin.html" })).toBe("");

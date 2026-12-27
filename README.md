@@ -25,7 +25,7 @@
 
 ## ローカル開発
 
-必要なものはNode.js 22.13以上、pnpm、`tools/.env`の`OPENAI_API_KEY`。
+必要なものはNode.js 22.19以上、pnpm、`tools/.env`の`OPENAI_API_KEY`。
 
 ```bash
 pnpm install

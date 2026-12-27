@@ -21,6 +21,39 @@ test("編集して保存すると、変更結果が表示される", async ({ pa
   });
 });
 
+test("画面が知らない項目は、材料や手順を追加して保存しても消えない", async ({ page }) => {
+  const stored = {
+    ...gingerPork,
+    future: "recipe",
+    ingredients: gingerPork.ingredients.map((item) => ({ ...item, future: item.id })),
+    steps: gingerPork.steps.map((item) => ({ ...item, future: item.number })),
+  };
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [stored] }));
+  let saved: unknown;
+  await page.route("**/api/save", async (route) => {
+    saved = (route.request().postDataJSON() as { recipe: unknown }).recipe;
+    await route.fulfill({ json: {} });
+  });
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  await page.getByPlaceholder("分量").first().fill("250");
+  await page.getByRole("button", { name: "材料を追加" }).click();
+  await page.getByPlaceholder("材料名").last().fill("しょうが");
+  await page.getByRole("button", { name: "手順を追加" }).click();
+  await page.locator("#stepsEditor textarea").last().fill("盛りつける。");
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page).toHaveURL(`/?recipe=${gingerPork.id}`);
+
+  expect(saved).toEqual({
+    ...stored,
+    ingredients: [
+      { ...stored.ingredients[0], amount: "250" },
+      ...stored.ingredients.slice(1),
+      expect.objectContaining({ name: "しょうが" }),
+    ],
+    steps: [...stored.steps, { number: 3, text: "盛りつける。", ingredient_refs: [], time_minutes: null }],
+  });
+});
+
 test("保存に失敗すると、入力を残して理由を表示する", async ({ page }) => {
   await page.goto(`/admin.html?recipe=${gingerPork.id}`);
   await page.getByLabel("タイトル").fill("保存できない変更");
