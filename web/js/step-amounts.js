@@ -4,7 +4,7 @@ const DIGIT = "\\d０-９¼-¾⅐-⅞";
 // 注意文で探す、手順の文中の分量。「1個」「2枚」は人数で変わらない使い方が多いため、材料名の直後にある場合だけ探す。
 const NUMBER = `[${DIGIT}](?:[${DIGIT}.．/／と]*[${DIGIT}])?`;
 const RANGE = `${NUMBER}(?:\\s*[〜～]\\s*${NUMBER})?`;
-const UNITS = "kg|㎏|g|ｇ|グラム|ml|mL|ｍｌ|㎖|cc|dl|L|l|ℓ|リットル|カップ|合(?!わ|炊)";
+export const UNITS = "kg|㎏|g|ｇ|グラム|ml|mL|ｍｌ|㎖|cc|dl|L|l|ℓ|リットル|カップ|合(?!わ|炊)";
 const WRITTEN = new RegExp(`(?:大さじ|小さじ|カップ)\\s*約?${RANGE}|${RANGE}\\s*(?:${UNITS})(?![a-zA-Z])`, "g");
 // 数の続きの途中で切れた語は、別の数として換算してしまうため使わない。
 const NUMBER_BEFORE = new RegExp(`[${DIGIT}](?:[.．,，/／と]|\\s)*$|(?:[〜～~]|から|ないし)\\s*$|[${DIGIT}]\\s*[-−–]\\s*$`);

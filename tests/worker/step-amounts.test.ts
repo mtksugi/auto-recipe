@@ -133,6 +133,67 @@ describe("turning the answer into marks", () => {
     expect(shown(marked(recipeWith(listed, ...texts), mentions))).toEqual(expected);
   });
 
+  const seasonings: Array<[string, string, string]> = [["塩", "1", "小さじ"], ["酒", "2", "大さじ"], ["水", "300", "ml"], ["人参", "2", "本"], ["粉チーズ", "40", "ｇ"]];
+  const twice = (name: string) => [mention(1, name), mention(2, name, again)];
+
+  it.each([
+    ["塩", ["きゅうりに塩をふって水気をしぼる。", "塩を加える。"], ["きゅうりに塩（小さじ1の一部）をふって水気をしぼる。", "塩（残り全部）を加える。"]],
+    ["酒", ["酒を切り身にふる。", "酒を加える。"], ["酒（大さじ2の一部）を切り身にふる。", "酒（残り全部）を加える。"]],
+    ["粉チーズ", ["粉チーズをゆでた麺にかける。", "粉チーズを加える。"], ["粉チーズ（40 ｇの一部）をゆでた麺にかける。", "粉チーズ（残り全部）を加える。"]],
+    ["人参", ["人参の1本を薄切りにする。", "残りの人参をおろす。"], ["人参の1本を薄切りにする。", "残りの人参をおろす。"]],
+    ["人参", ["飾り用に人参を薄切りにする。", "残りの人参を切る。"], ["飾り用に人参を薄切りにする。", "残りの人参を切る。"]],
+    ["人参", ["人参は、皮をむく。", "人参を加える。"], ["人参（2本）は、皮をむく。", "人参を加える。"]],
+    ["人参", ["人参の根元のかたい皮をむく。", "人参を加える。"], ["人参（2本）の根元のかたい皮をむく。", "人参を加える。"]],
+    ["粉チーズ", ["粉チーズは水に浸して戻す。", "粉チーズを加える。"], ["粉チーズ（40 ｇ）は水に浸して戻す。", "粉チーズを加える。"]],
+    ["塩", ["塩（分量外）で板ずりする。", "塩を加える。"], ["塩（分量外）で板ずりする。", "塩（小さじ1）を加える。"]],
+    ["塩", ["塩を加える。", "分量外の塩をふる。"], ["塩（小さじ1）を加える。", "分量外の塩をふる。"]],
+    ["酒", ["酒をもみ込む。", "煮汁が足りなければ水を足し、酒を加える。"], ["酒（大さじ2の一部）をもみ込む。", "煮汁が足りなければ水を足し、酒（残り全部）を加える。"]],
+    ["水", ["水を加える。", "固いようなら水を加える。"], ["水（300ml）を加える。", "固いようなら水を加える。"]],
+  ])("tells whether %s is divided: %j", (name, texts, expected) => {
+    expect(shown(marked(recipeWith(seasonings, ...texts), twice(name)))).toEqual(expected);
+  });
+
+  it.each([
+    ["酒", "酒を少量の水で溶く。", "酒（大さじ2）を少量の水で溶く。"],
+    ["人参", "人参1.5cm幅に切る。", "人参（2本）1.5cm幅に切る。"],
+    ["人参", "人参の千切りと酒大さじ2を混ぜる。", "人参（2本）の千切りと酒大さじ2を混ぜる。"],
+    ["人参", "人参二本を切る。", "人参二本を切る。"],
+    ["酒", "酒を大さじ1加える。", "酒を大さじ1加える。"],
+    ["酒", "半量の酒を加える。", "半量の酒を加える。"],
+  ])("reads the words around %s: %s", (name, text, expected) => {
+    expect(shown(marked(recipeWith(seasonings, text), [mention(1, name)]))).toEqual([expected]);
+  });
+
+  it("shows the full amount of a headed sauce even when one of its ingredients is added later", () => {
+    const value = recipeWith(seasonings, "鍋に★の材料を加えて煮る。", "塩を加える。");
+    value.ingredients = value.ingredients.map((item) => ({ ...item, section: "★" }));
+    expect(shown(marked(value, [mention(1, "★の材料", { ingredient_ids: ["塩", "酒"] }), mention(2, "塩", again)])))
+      .toEqual(["鍋に★の材料（塩小さじ1、酒大さじ2）を加えて煮る。", "塩を加える。"]);
+  });
+
+  it("keeps a stated share after all of it is trimmed", () => {
+    const share = mention(2, "人参の半量", { ingredient_ids: ["人参"], share: "1/2", role: "add_more" });
+    expect(shown(marked(recipeWith(seasonings, "人参の皮をむく。", "人参の半量を加える。"), [mention(1, "人参"), share])))
+      .toEqual(["人参（2本）の皮をむく。", "人参の半量（1本）を加える。"]);
+  });
+
+  it("does not show the full amount after a part was written", () => {
+    const value = recipeWith(seasonings, "人参1本をおろす。", "人参を千切りにする。");
+    expect(shown(marked(value, [mention(2, "人参")], [amount(1, "1本", "人参")]))).toEqual(["人参1本をおろす。", "人参を千切りにする。"]);
+  });
+
+  it("shows the full amount only when the listed items are mixed by themselves", () => {
+    const both = mention(1, "塩と酒", { ingredient_ids: ["塩", "酒"] });
+    const show = (text: string) => {
+      const value = recipeWith(seasonings, text, "塩を加える。");
+      value.ingredients = value.ingredients.map((item) => ({ ...item, section: "材料" }));
+      return shown(marked(value, [both, mention(2, "塩", again)]))[0];
+    };
+    expect(show("鶏肉に塩と酒をふる。")).toBe("鶏肉に塩と酒をふる。");
+    expect(show("鶏肉に塩と酒を混ぜる。")).toBe("鶏肉に塩と酒を混ぜる。");
+    expect(show("ボウルに塩と酒を入れて混ぜる。")).toBe("ボウルに塩と酒（塩小さじ1、酒大さじ2）を入れて混ぜる。");
+  });
+
   it("adds nothing to a group whose amounts are listed in the same step", () => {
     const value = recipeWith([["酒", "2", "大さじ"], ["水", "300", "ml"]], "Aを加える。Aは、水300mlと酒。");
     expect(shown(marked(value, [mention(1, "A", { ingredient_ids: ["酒", "水"] })], [amount(1, "300ml", "水")]))).toEqual(["Aを加える。Aは、水300mlと酒。"]);
