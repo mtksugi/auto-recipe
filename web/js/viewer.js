@@ -96,7 +96,9 @@ function renderList(recipes) {
       <div class="card-meta">${meta.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>
     </button>`;
   }).join("") : `<p class="empty-detail">条件に合うレシピがありません。</p>`;
-  document.querySelectorAll("[data-recipe-id]").forEach((button) => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-recipe-id]").forEach((button) => button.addEventListener("click", (event) => {
+    // 1回目で画面が動くため、続けて押した2回目は別のレシピに当たることがある。
+    if (event.detail > 1) return;
     openFromList(button.dataset.recipeId);
   }));
 }
@@ -211,13 +213,11 @@ function selectRecipe(id) {
   return true;
 }
 
-// 一覧と並ぶ幅ですぐに移動すると、ダブルクリックの2回目が別のレシピに当たる。
 function showDetailTop() {
   const detail = $("#recipeDetail");
   const { top } = detail.getBoundingClientRect();
   if (top >= 0 && top < window.innerHeight / 2) return;
-  const listIsVisible = $(".search-panel").getClientRects().length > 0;
-  detail.scrollIntoView({ behavior: listIsVisible ? "smooth" : "auto", block: "start" });
+  detail.scrollIntoView({ block: "start" });
 }
 
 function openFromList(id) {
@@ -290,17 +290,25 @@ window.addEventListener("popstate", () => {
     showList();
     return;
   }
-  if (!state.selectedId) state.listScroll = window.scrollY;
+  // 別のレシピから戻ったときは、そのレシピを開いた時点の一覧の位置に合わせる。
+  state.listScroll = state.selectedId ? history.state?.listScroll ?? null : window.scrollY;
   if (!selectRecipe(recipeId)) {
     history.replaceState({}, "", recipeUrl(window.location, ""));
     showList();
   }
 });
 
-// ほかのページへ移ると覚えた位置が消えるため、一覧の履歴に残しておく。
-window.addEventListener("pagehide", () => {
+// ページを読み直すと覚えた位置が消えるため、一覧の履歴に残しておく。
+// 再読み込みでは、ページを離れるときの保存が残らない。そのため、スクロールが止まったときにも保存する。
+function rememberListScroll() {
   if (state.recipes.length && !state.selectedId) history.replaceState({ ...history.state, listScroll: window.scrollY }, "");
-});
+}
+let scrollTimer;
+window.addEventListener("scroll", () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(rememberListScroll, 200);
+}, { passive: true });
+window.addEventListener("pagehide", rememberListScroll);
 
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible" || !state.selectedId) return;

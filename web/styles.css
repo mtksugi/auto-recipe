@@ -95,6 +95,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
   .viewing-recipe .app-header, .viewing-recipe .search-panel, body:not(.viewing-recipe, .load-failed) .recipe-detail { display: none; }
   /* 固定したバーの下に、フォーカスした要素が隠れないようにする。 */
   html:has(.viewing-recipe) { scroll-padding-top: calc(72px + env(safe-area-inset-top)); }
+  html:has(.viewing-recipe .wake-lock-message) { scroll-padding-top: calc(132px + env(safe-area-inset-top)); }
   .viewing-recipe .layout { padding: 0; }
   .recipe-detail { margin-top: 18px; border-radius: 14px; }
   .viewing-recipe .recipe-detail { min-height: 100vh; margin: 0; border: 0; border-radius: 0; overflow: visible; }

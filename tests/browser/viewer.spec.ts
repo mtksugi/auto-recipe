@@ -178,7 +178,7 @@ test("人数欄を触ったあとも、1回で一覧の同じ位置へ戻れる"
   await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(scrollBefore);
 });
 
-test("ほかのページから戻ったときや、詳細で読み込み直したあとも、一覧の位置が残る", async ({ page, request }) => {
+test("ほかのページから戻ったときや、読み込み直したあとも、一覧の位置が残る", async ({ page, request }) => {
   await fillLongList(request);
   await page.goto("/");
   await expect(page.locator(".recipe-card")).toHaveCount(13);
@@ -186,6 +186,11 @@ test("ほかのページから戻ったときや、詳細で読み込み直し�
   await page.goto("/admin.html");
   await page.goBack();
   await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(300);
+
+  await page.evaluate("window.scrollTo(0, 250)");
+  await expect.poll(() => page.evaluate<number>("history.state.listScroll")).toBe(250);
+  await page.reload();
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(250);
 
   await page.locator(".recipe-card", { hasText: "和え物5（架空）" }).click();
   const scrollBefore = await page.evaluate<number>("history.state.listScroll");
@@ -206,16 +211,44 @@ test("レシピを開いたまま条件を変えて戻っても、見たレシ�
   await expect(page.locator(".recipe-card.selected")).toBeInViewport();
 });
 
+test("レシピを続けて開いてから戻ると、最初に開いたときの一覧の位置に戻る", async ({ page, request, isMobile }) => {
+  test.skip(isMobile, "スマートフォンでは、詳細から別のレシピを直接開けない");
+  await fillLongList(request);
+  await page.goto("/");
+  await expect(page.locator(".recipe-card")).toHaveCount(13);
+  await page.evaluate("window.scrollTo(0, 300)");
+  await page.locator(".recipe-card", { hasText: "和え物5（架空）" }).click();
+  await page.evaluate("window.scrollTo(0, 200)");
+  await page.locator(".recipe-card", { hasText: "和え物4（架空）" }).click();
+  await expect(page.locator("#recipeDetail h2")).toHaveText("和え物4（架空）");
+
+  await page.goBack();
+  await expect(page.locator("#recipeDetail h2")).toHaveText("和え物5（架空）");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(300);
+});
+
 test("カードをダブルクリックしても、押したレシピが開く", async ({ page, request, isMobile }) => {
   test.skip(isMobile, "スマートフォンでは、1回目で詳細の画面に変わる");
   await fillLongList(request);
   await page.goto("/");
   const card = page.locator(".recipe-card", { hasText: "和え物8（架空）" });
   await card.scrollIntoViewIfNeeded();
-  await card.dblclick();
+  const scrollBefore = await page.evaluate<number>("window.scrollY");
+  expect(scrollBefore).toBeGreaterThan(0);
+  const box = (await card.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+  // 1回目の操作で画面が動いたあとに、2回目が届く間隔をあける。
+  await page.waitForTimeout(200);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
   await expect(page.locator("#recipeDetail h2")).toHaveText("和え物8（架空）");
   await page.goBack();
   await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(scrollBefore);
 });
 
 test("一覧にないレシピから戻ると、一覧の先頭を表示する", async ({ page, request }) => {
