@@ -184,10 +184,12 @@ test("URLから取り込んで確認し、保存できる", async ({ page }) => 
 
   await expect(page.getByText("レシピを読み取っています")).toBeVisible();
   await expect(page.getByRole("button", { name: "読み取り中…" })).toBeDisabled();
+  await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", true);
   finishReading();
 
   await expect(page.getByText("内容を読み取りました。確認して保存してください。")).toBeVisible();
   await expect(page.getByText("レシピを読み取っています")).toBeHidden();
+  await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", false);
   await expect(page.getByLabel("タイトル")).toHaveValue(importedRecipe.title);
   await page.getByRole("button", { name: "この内容で保存" }).click();
   await expect(page.locator("#recipeDetail h2")).toHaveText(importedRecipe.title);

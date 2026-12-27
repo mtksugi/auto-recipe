@@ -31,6 +31,8 @@ function setImportLoading(loading) {
   importState.loading = loading;
   $("#importForm").setAttribute("aria-busy", String(loading));
   $("#loadingStatus").hidden = !loading;
+  // 読み取りが終わると編集欄が入れ替わるため、その間は編集と保存を止める。
+  $("#recipeForm").inert = loading;
   $("#importButton").disabled = loading;
   $("#importButton").textContent = loading ? "読み取り中…" : "レシピを取り込む";
   [$("#urlInput"), $("#fileInput"), ...importTabs].forEach((control) => { control.disabled = loading; });

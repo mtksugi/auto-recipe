@@ -57,6 +57,13 @@ describe("turning the answer into marks", () => {
     const group = (step: number, phrase: string, role: Mention["role"] = "add_more") => mention(step, phrase, { ingredient_ids: ["しょうゆ", "酒"], role });
     expect(shown(marked(recipeWith(sauce, "Aをもみ込む。", "残りのAを加える。"), [group(1, "A", "use"), group(2, "A")])))
       .toEqual(["A（しょうゆ大さじ3の一部、酒大さじ2の一部）をもみ込む。", "残りのAを加える。"]);
+    expect(shown(marked(recipeWith(sauce, "調味液をもみ込む。", "残りの調味液を加える。"), [group(1, "調味液", "use"), group(2, "調味液")])))
+      .toEqual(["調味液（しょうゆ大さじ3の一部、酒大さじ2の一部）をもみ込む。", "残りの調味液を加える。"]);
+    expect(shown(marked(recipeWith(sauce, "しょうゆと酒を混ぜる。", "残りのたれをかける。"), [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "たれ")])))
+      .toEqual(["しょうゆ（大さじ3）と酒（大さじ2）を混ぜる。", "残りのたれをかける。"]);
+    expect(shown(marked(recipeWith(sauce, "Aを混ぜ合わせる。", "肉にAの半量をもみ込む。", "残りのAを加える。"), [
+      group(1, "A", "use"), mention(2, "Aの半量", { ingredient_ids: ["しょうゆ", "酒"], role: "again", share: "1/2" }), group(3, "A"),
+    ]))).toEqual(["A（しょうゆ大さじ3、酒大さじ2）を混ぜ合わせる。", "肉にAの半量をもみ込む。", "残りのAを加える。"]);
     expect(shown(marked(recipeWith([["卵", "4", "個"], ["砂糖", "2", "小さじ"]], "卵と砂糖を混ぜる。", "残りの卵液を流す。"), [
       mention(1, "卵"), mention(1, "砂糖"), mention(2, "卵液", { ingredient_ids: ["卵", "砂糖"], role: "add_more" }),
     ]))).toEqual(["卵（4個）と砂糖（小さじ2）を混ぜる。", "残りの卵液を流す。"]);

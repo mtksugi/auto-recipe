@@ -31,6 +31,9 @@ type WrittenAmount = Located & { text: string; id: string };
 // 「しょうゆを加え」「塩とこしょうをふり」のように、入れる動作が続くか。「加えた鍋」のような修飾は除く。
 const ADDED = /^(?:[、と][^。、]{1,12})*を[^。、]{0,8}(?:加え(?!た)|入れ(?!た)|かけ(?!た)|ふる|ふり|振り|回し|たら|熱し|ひき|ひく|溶き入れ|からめ)/;
 
+// 「Aを混ぜ合わせる」のように、全量を混ぜておくだけの動作が続くか。
+const MIXED = /^を?[^。]{0,12}(?:混ぜ|合わせ|溶)/;
+
 function locate(text: string, part: string, occurrence: number): number {
   let start = -1;
   if (!part) return start;
@@ -84,7 +87,7 @@ function countedMentions(
   written: WrittenAmount[],
 ): Array<LocatedMention & { rest: boolean }> {
   const lastStep = new Map<string, number>();
-  const counted = [];
+  const counted: Array<LocatedMention & { rest: boolean }> = [];
   for (const mention of mentions) {
     const text = texts.get(mention.step) ?? "";
     const bare = mention.phrase.replace(/^残りの?/, "");
@@ -94,8 +97,10 @@ function countedMentions(
     const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
     const previousStep = (id: string) => Math.max(
       lastStep.get(id) ?? 0, ...amountsOf(id).filter(({ step }) => step < mention.step).map(({ step }) => step));
-    // 「残りの調味料」は、まだ使っていない材料を指すこともある。すべて使ったあとのときだけ、取り分けた残りとみなす。
-    const rest = saysRest && mention.ingredient_ids.every((id) => previousStep(id) > 0);
+    // まとめた語の「残りの」は、まだ使っていない材料や、全量を混ぜたたれも指す。同じ語を混ぜる以外で使ったあとだけ、取り分けた残りとみなす。
+    const reserved = single || counted.some((before) => before.phrase === bare && !MIXED.test(
+      (texts.get(before.step) ?? "").slice(before.start + before.phrase.length)));
+    const rest = saysRest && reserved && mention.ingredient_ids.every((id) => previousStep(id) > 0);
     const kept = mention.ingredient_ids.filter((id) => {
       const item = ingredients.get(id)!;
       const amounts = amountsOf(id);
@@ -103,9 +108,9 @@ function countedMentions(
       if (amounts.some(({ step }) => step === mention.step) && (!single || mention.role !== "add_more")) return false;
       if (previous === 0) return true;
       // 「残りの卵液」は、混ぜたものの残りで、卵を取り分けたわけではない。
-      const mixture = /[液汁地種]$/.test(bare) && (!single || (bare !== item.name && bare.startsWith(item.name)));
-      if (mixture) return false;
+      const mixture = bare !== item.name && bare.startsWith(item.name) && /[液汁地種]$/.test(bare);
       if (!single) return rest;
+      if (mixture) return false;
       // さじで量る調味料は、別の手順で「しょうゆを加え」と出てきたら追加とみなす。同じ手順なら、前の動作の言い直しとみなす。
       return mention.role === "add_more" || rest || (previous !== mention.step && added && /大さじ|小さじ/.test(item.unit ?? ""));
     });
