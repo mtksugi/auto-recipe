@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 
-# refごとに待ち行列を分ける。mainの実行は順番に進み、待機中の実行は、より新しいmainの実行にだけ置き換わる。
+# refごとに待ち行列を分ける。mainの実行は1つずつ進み、待機中の実行は、後から始まったmainの実行に置き換わる。
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -45,6 +45,15 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v7
+      # 再実行は元のコミットを使うため、古い実行の再実行で本番が巻き戻るのを防ぐ。
+      - name: Refuse to redeploy an outdated commit
+        if: github.run_attempt > 1
+        run: |
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "::error::mainの最新ではないためデプロイしません。mainを選んで「Run workflow」から新しく実行してください。"
+            exit 1
+          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
