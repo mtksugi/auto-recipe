@@ -17,10 +17,10 @@ app.onError((error, context) => {
 });
 
 app.post("/api/normalize", async (context) => {
-  await requireAuthenticatedUser(context.req.raw, context.env);
+  const user = await requireAuthenticatedUser(context.req.raw, context.env);
   const payload = await context.req.json<NormalizePayload>();
-  const recipe = await markStepAmounts(context.env, await normalizeRecipe(payload, context.env));
-  return context.json({ recipe });
+  const recipe = await normalizeRecipe(payload, context.env, () => listUserRecipes(context.env, user.id));
+  return context.json({ recipe: await markStepAmounts(context.env, recipe) });
 });
 
 app.post("/api/save", async (context) => {

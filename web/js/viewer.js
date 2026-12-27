@@ -94,18 +94,23 @@ function renderFilterToggle(count) {
 
 function changeFilter(changes) {
   changeConditions(changes);
-  // 押したボタンは消えるため、キーボードの操作位置を絞り込みのボタンへ移す。
-  $("#filterToggle").focus();
+  // 押したボタンは消えるため、キーボードの操作位置を絞り込みのボタンへ移す。続けて選べるよう、表示位置は動かさない。
+  $("#filterToggle").focus({ preventScroll: true });
+}
+
+// 選択肢の下のほうで選んでも、結果を先頭から見られるようにする。
+function closeFiltersWith(changes) {
+  setFiltersOpen(false);
+  changeFilter(changes);
+  $("#filterToggle").scrollIntoView({ block: "nearest" });
 }
 
 function selectCategory(category) {
-  setFiltersOpen(false);
-  changeFilter({ category });
+  closeFiltersWith({ category });
 }
 
 function selectSource(source) {
-  setFiltersOpen(false);
-  changeFilter({ source: source === state.source ? "" : source });
+  closeFiltersWith({ source: source === state.source ? "" : source });
 }
 
 // 続けて選べるよう、材料を選んでも絞り込みは開いたままにする。
@@ -246,8 +251,10 @@ function renderList(recipes) {
   $("#resultCount").textContent = `${recipes.length}件のレシピ`;
   $("#recipeList").innerHTML = recipes.length ? recipes.map((recipe) => {
     const meta = [...(recipe.categories ?? []), ...(recipe.main_ingredients ?? []).slice(0, 2).map((item) => item.name)];
+    const source = sourceLabel(recipe);
     return `<button class="recipe-card${recipe.id === (state.selectedId || state.viewedId) ? " selected" : ""}" type="button" data-recipe-id="${escapeHtml(recipe.id)}">
       <h3>${escapeHtml(recipe.title)}</h3>
+      ${source ? `<p class="card-source">${escapeHtml(source)}</p>` : ""}
       <div class="card-meta">${meta.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>
     </button>`;
   }).join("") : `<p class="empty-detail">条件に合うレシピがありません。</p>`;
@@ -258,12 +265,15 @@ function renderList(recipes) {
   }));
 }
 
-function sourceLine(recipe) {
+function sourceLabel(recipe) {
   const source = recipeSource(recipe);
-  const { url, filename } = source;
-  const name = displaySourceName(source, state.sourceNames);
-  if (url) return `<a class="source-line" href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">引用元：${escapeHtml(name)}&nbsp;<span aria-hidden="true">↗</span></a>`;
-  const label = name ?? (filename && `${filename}（ファイル）`);
+  return displaySourceName(source, state.sourceNames) ?? (source.filename && `${source.filename}（ファイル）`);
+}
+
+function sourceLine(recipe) {
+  const { url } = recipeSource(recipe);
+  const label = sourceLabel(recipe);
+  if (url) return `<a class="source-line" href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">引用元：${escapeHtml(label)}&nbsp;<span aria-hidden="true">↗</span></a>`;
   return label ? `<p class="source-line">引用元：${escapeHtml(label)}</p>` : "";
 }
 

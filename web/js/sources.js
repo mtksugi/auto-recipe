@@ -41,6 +41,20 @@ export function recipeSource(recipe) {
   return { key: SHARED_HOSTS.includes(host) ? `${host}/${normalize(name)}` : host, name, named, url, host, filename: null };
 }
 
+/**
+ * 保存済みのYouTubeの引用元の名前のうち、チャンネル名に含まれる最も長いもの。
+ * 1文字の名前とサービス名は、別のチャンネルにも含まれやすいため使わない。
+ * @returns {string | null}
+ */
+export function savedChannelName(channel, recipes) {
+  const target = normalize(channel);
+  return recipes.map(recipeSource)
+    .filter(({ host, named }) => host === YOUTUBE && named)
+    .map(({ name }) => ({ name, text: normalize(name) }))
+    .filter(({ text }) => text.length > 1 && text !== "youtube" && target.includes(text))
+    .sort((a, b) => b.text.length - a.text.length)[0]?.name ?? null;
+}
+
 /** 画面に出す名前。名前がないレシピでも、同じサイトのほかのレシピから分かれば、その名前を使う。 */
 export function displaySourceName({ key, name, named, url }, names) {
   return named || !url ? name : names.get(key) ?? name;
