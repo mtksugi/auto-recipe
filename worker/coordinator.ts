@@ -42,8 +42,8 @@ export class UserRecipeCoordinator {
       return Response.json({ recipes });
     }
     if (request.method === "POST" && path === "/step-amounts") {
-      const { recipe } = await request.json<{ recipe: Recipe }>();
-      return Response.json({ saved: await saveStepAmounts(this.env, userId, recipe) });
+      const { recipes } = await request.json<{ recipes: Recipe[] }>();
+      return Response.json({ saved: await saveStepAmounts(this.env, userId, recipes) });
     }
     if (request.method === "POST" && path === "/step-amounts/backup") {
       await backUpBeforeStepAmounts(this.env, userId);
@@ -90,14 +90,14 @@ export async function saveUserRecipe(env: Env, userId: string, recipe: Recipe): 
   return payload.recipes;
 }
 
-export async function saveUserStepAmounts(env: Env, userId: string, recipe: Recipe): Promise<boolean> {
+export async function saveUserStepAmounts(env: Env, userId: string, recipes: Recipe[]): Promise<string[]> {
   const response = await coordinatorResponse(env, userId, "/step-amounts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ recipe }),
+    body: JSON.stringify({ recipes }),
   });
   if (!response.ok) throw new Error(`手順の分量の印を保存できませんでした (${response.status})`);
-  return (await response.json<{ saved: boolean }>()).saved;
+  return (await response.json<{ saved: string[] }>()).saved;
 }
 
 /** 控えがまだなければ取り、今の一覧と照らし合わせる。 */

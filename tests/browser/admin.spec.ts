@@ -249,8 +249,31 @@ test("保存済みレシピを10件だけ試してから、残りを変換でき
   await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピが2件あります。");
 
   await page.getByRole("button", { name: "すべて変換する" }).click();
-  await expect(page.locator("#conversionCount")).toHaveText("すべてのレシピの手順に分量を添えました。");
+  await expect(page.locator("#conversionCount")).toHaveText("手順に分量を添えていないレシピはありません。");
   await expect(page.getByRole("button", { name: "すべて変換する" })).toBeHidden();
+});
+
+test("照らし合わせだけが失敗したら、もう一度確かめられる", async ({ page }) => {
+  let unmarked = 1;
+  let ready = false;
+  await page.route("**/api/step-amounts", (route) => route.fulfill({ json: { unmarked } }));
+  await page.route("**/api/step-amounts/convert", async (route) => {
+    unmarked = 0;
+    await route.fulfill({ json: { converted: [{ id: "s", title: "架空の料理" }], failed: [] } });
+  });
+  await page.route("**/api/step-amounts/check", (route) => ready
+    ? route.fulfill({ json: { checked: 1, missing: [], changed: [] } })
+    : route.fulfill({ status: 500, json: { error: "読めません" } }));
+  await page.goto("/admin.html");
+  await page.getByRole("button", { name: "すべて変換する" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("1件の手順に分量を添えました。");
+  await expect(page.locator("#conversionStatus")).toContainText("照らし合わせられませんでした");
+  await expect(page.locator("#conversionStatus")).toBeFocused();
+
+  ready = true;
+  await page.getByRole("button", { name: "もう一度照らし合わせる" }).click();
+  await expect(page.locator("#conversionStatus")).toContainText("変わっていないことを確かめました");
+  await expect(page.getByRole("button", { name: "もう一度照らし合わせる" })).toBeHidden();
 });
 
 test("変換が途中で止まったら、続きから試せる", async ({ page }) => {

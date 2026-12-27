@@ -260,7 +260,7 @@ export async function markSavedRecipe(env: Env, userId: string, recipe: Recipe):
   const marked = await markStepAmounts(env, recipe);
   if (marked === recipe) return recipe;
   try {
-    return await saveUserStepAmounts(env, userId, marked) ? marked : recipe;
+    return (await saveUserStepAmounts(env, userId, [marked])).length ? marked : recipe;
   } catch (error) {
     console.error("手順の分量の印を保存できませんでした", error);
     return recipe;

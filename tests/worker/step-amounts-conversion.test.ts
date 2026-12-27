@@ -72,6 +72,20 @@ describe("converting saved recipes", () => {
     expect(await post(env, "/api/step-amounts/convert", { skip: ["1"], limit: 5 })).toEqual({ converted: [], failed: [{ id: "3", title: "架空の料理3" }] });
   });
 
+  it("writes the list once for each batch", async () => {
+    const bucket = bucketWith(["1", "2", "3"].map(water));
+    const put = vi.spyOn(bucket, "put");
+    await post(environment(bucket), "/api/step-amounts/convert", { skip: [], limit: 5 });
+    expect(put.mock.calls.filter(([key]) => key === INDEX)).toHaveLength(1);
+  });
+
+  it.each([{ skip: [], limit: -1 }, { skip: [], limit: 0 }, { skip: [], limit: "5" }, { limit: 5 }, { skip: "1", limit: 5 }])(
+    "rejects an invalid request: %j", async (body) => {
+      const env = environment(bucketWith(["1", "2"].map(water)));
+      expect((await app.request("/api/step-amounts/convert", { method: "POST", body: JSON.stringify(body) }, env)).status).toBe(400);
+      expect(openAI).not.toHaveBeenCalled();
+    });
+
   it("ignores recipes that cannot be marked", async () => {
     const done = { ...water("1"), steps: [{ ...water("1").steps[0], amounts: [] }] };
     const env = environment(bucketWith([done, { ...water("2"), ingredients: [] }, { ...water("3"), steps: [] }]));
