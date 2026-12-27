@@ -31,4 +31,4 @@
 
 ## すでにある名前
 
-`known` は、これまでに整理した名前の一覧です。同じ食材なら、`known` の `name`、`filter_name`、`group` をそのまま使ってください。
+`known` は、これまでに整理した名前の一覧です。同じ食材なら、`known` の `name`、`filter_name`、`group` をそのまま使ってください。別の食材でも、すでにある `filter_name` のボタンに入るものは、その `filter_name` を一字も変えずに使ってください。

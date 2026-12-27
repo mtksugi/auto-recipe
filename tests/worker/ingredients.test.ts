@@ -39,13 +39,17 @@ function environment(bucket: MemoryBucket, overrides: Partial<Env> = {}): Env {
   return env;
 }
 
-async function save(env: Env, value: Recipe): Promise<Response> {
-  const background: Promise<unknown>[] = [];
+function request(env: Env, value: Recipe, background: Promise<unknown>[]): Promise<Response> {
   const context = { waitUntil: (task: Promise<unknown>) => background.push(task), passThroughOnException() {} };
-  const response = await app.request("/api/save", {
+  return Promise.resolve(app.request("/api/save", {
     method: "POST",
     body: JSON.stringify({ recipe: value }),
-  }, env, context as unknown as ExecutionContext);
+  }, env, context as unknown as ExecutionContext));
+}
+
+async function save(env: Env, value: Recipe): Promise<Response> {
+  const background: Promise<unknown>[] = [];
+  const response = await request(env, value, background);
   await Promise.all(background);
   return response;
 }
@@ -108,6 +112,28 @@ describe("organizing ingredients after a save", () => {
     fail();
     expect((await save(env, recipeWith("人参"))).status).toBe(200);
     expect(bucket.values.has("users/dev%3Aowner/recipes/one.json")).toBe(true);
+    expect(bucket.values.has(LIST_KEY)).toBe(false);
+
+    answer(carrot);
+    await save(env, recipeWith("人参"));
+    expect(JSON.parse(bucket.values.get(LIST_KEY)!)).toEqual([carrot]);
+  });
+
+  it("responds before the organization finishes and gives up after the time limit", async () => {
+    const bucket = new MemoryBucket();
+    const env = environment(bucket);
+    const timeout = new AbortController();
+    const timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    openAI.mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("timeout")));
+    }));
+    const background: Promise<unknown>[] = [];
+
+    expect((await request(env, recipeWith("人参"), background)).status).toBe(200);
+    await vi.waitFor(() => expect(openAI).toHaveBeenCalledTimes(1));
+    expect(timer.mock.calls[0][0]).toBeLessThan(30_000);
+    timeout.abort();
+    await Promise.all(background);
     expect(bucket.values.has(LIST_KEY)).toBe(false);
 
     answer(carrot);
