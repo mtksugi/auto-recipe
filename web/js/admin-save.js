@@ -9,11 +9,11 @@ export async function saveRecipeAndRedirect(recipe, { fetcher, storage, navigate
       body: JSON.stringify({ recipe }),
     });
   } catch {
-    throw new Error("通信できませんでした。接続を確かめて、もう一度お試しください。");
+    throw new Error("通信が切れ、保存できたか確かめられませんでした。接続を確かめて、もう一度保存してください。");
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || "時間をおいて、もう一度お試しください。");
+    throw new Error(`保存できませんでした。${data.error || "時間をおいて、もう一度お試しください。"}`);
   }
   storage.setItem("recipeSaved", recipe.title);
   navigate(recipeViewerUrl(recipe.id));

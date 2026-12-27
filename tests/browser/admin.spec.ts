@@ -100,9 +100,10 @@ test("保存中は、入力、キャンセル、削除を止める", async ({ pa
   await expect(page.locator("#saveStatus")).toHaveText("保存中です。");
   await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", true);
   await expect(page.locator("#dangerZone")).toHaveJSProperty("inert", true);
+  await expect(page.locator("#importCard")).toHaveJSProperty("inert", true);
 
   finishSaving();
-  await expect(page.locator("#saveError")).toContainText("通信できませんでした");
+  await expect(page.locator("#saveError")).toContainText("保存できたか確かめられませんでした");
   await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", false);
   await expect(page.locator("#dangerZone")).toHaveJSProperty("inert", false);
   await expect(page.getByRole("button", { name: "この内容で保存" })).toBeFocused();

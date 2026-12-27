@@ -52,6 +52,18 @@ describe("turning the answer into marks", () => {
     ]))).toEqual(["肉にしょうゆ（大さじ3の一部）をもみ込む。バターの半量（20g）を溶かす。", "しょうゆ（残り全部）を加え、残りのバターを加える。"]);
   });
 
+  it("tells the reserved portion of a group from the ingredients not used yet", () => {
+    const sauce: Array<[string, string, string]> = [["しょうゆ", "3", "大さじ"], ["酒", "2", "大さじ"]];
+    const group = (step: number, phrase: string, role: Mention["role"] = "add_more") => mention(step, phrase, { ingredient_ids: ["しょうゆ", "酒"], role });
+    expect(shown(marked(recipeWith(sauce, "Aをもみ込む。", "残りのAを加える。"), [group(1, "A", "use"), group(2, "A")])))
+      .toEqual(["A（しょうゆ大さじ3の一部、酒大さじ2の一部）をもみ込む。", "残りのAを加える。"]);
+    expect(shown(marked(recipeWith([["卵", "4", "個"], ["砂糖", "2", "小さじ"]], "卵と砂糖を混ぜる。", "残りの卵液を流す。"), [
+      mention(1, "卵"), mention(1, "砂糖"), mention(2, "卵液", { ingredient_ids: ["卵", "砂糖"], role: "add_more" }),
+    ]))).toEqual(["卵（4個）と砂糖（小さじ2）を混ぜる。", "残りの卵液を流す。"]);
+    expect(shown(marked(recipeWith(sauce, "しょうゆをもみ込む。", "残りの調味料を加える。"), [mention(1, "しょうゆ"), group(2, "調味料")])))
+      .toEqual(["しょうゆ（大さじ3）をもみ込む。", "残りの調味料（酒大さじ2）を加える。"]);
+  });
+
   it("does not count a repeated mention in one step or a mixture as a second use", () => {
     const value = recipeWith([["みそ", "2", "大さじ"], ["卵", "2", "個"]],
       "卵を溶き、半分を流す。", "残りの卵液を流す。みそを溶き入れ、みそを入れたら火を止める。");

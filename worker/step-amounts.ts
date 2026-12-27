@@ -91,23 +91,27 @@ function countedMentions(
     const single = mention.ingredient_ids.length === 1;
     const saysRest = /残りの?$/.test(text.slice(0, mention.start)) || bare !== mention.phrase;
     const added = ADDED.test(text.slice(mention.start + mention.phrase.length));
-    let again = false;
+    const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
+    const previousStep = (id: string) => Math.max(
+      lastStep.get(id) ?? 0, ...amountsOf(id).filter(({ step }) => step < mention.step).map(({ step }) => step));
+    // 「残りの調味料」は、まだ使っていない材料を指すこともある。すべて使ったあとのときだけ、取り分けた残りとみなす。
+    const rest = saysRest && mention.ingredient_ids.every((id) => previousStep(id) > 0);
     const kept = mention.ingredient_ids.filter((id) => {
       const item = ingredients.get(id)!;
-      const amounts = written.filter((amount) => amount.id === id);
-      const previous = Math.max(lastStep.get(id) ?? 0, ...amounts.filter(({ step }) => step < mention.step).map(({ step }) => step));
+      const amounts = amountsOf(id);
+      const previous = previousStep(id);
       if (amounts.some(({ step }) => step === mention.step) && (!single || mention.role !== "add_more")) return false;
       if (previous === 0) return true;
-      again = true;
       // 「残りの卵液」は、混ぜたものの残りで、卵を取り分けたわけではない。
-      const mixture = bare !== item.name && bare.startsWith(item.name) && /[液汁地種]$/.test(bare);
-      if (!single || mixture) return false;
+      const mixture = /[液汁地種]$/.test(bare) && (!single || (bare !== item.name && bare.startsWith(item.name)));
+      if (mixture) return false;
+      if (!single) return rest;
       // さじで量る調味料は、別の手順で「しょうゆを加え」と出てきたら追加とみなす。同じ手順なら、前の動作の言い直しとみなす。
-      return mention.role === "add_more" || saysRest || (previous !== mention.step && added && /大さじ|小さじ/.test(item.unit ?? ""));
+      return mention.role === "add_more" || rest || (previous !== mention.step && added && /大さじ|小さじ/.test(item.unit ?? ""));
     });
     if (!kept.length) continue;
     for (const id of kept) lastStep.set(id, mention.step);
-    counted.push({ ...mention, ingredient_ids: kept, rest: saysRest && again });
+    counted.push({ ...mention, ingredient_ids: kept, rest });
   }
   return counted;
 }

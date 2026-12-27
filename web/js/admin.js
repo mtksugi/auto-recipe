@@ -211,8 +211,7 @@ $("#recipeForm").addEventListener("input", renderStepAmounts);
 
 /** 保存中の入力や削除は保存に反映されないため、終わるまで操作を止める。 */
 function setSaving(saving) {
-  $("#recipeForm").inert = saving;
-  $("#dangerZone").inert = saving;
+  ["#importCard", "#recipeForm", "#dangerZone"].forEach((selector) => { $(selector).inert = saving; });
   $("#recipeForm").setAttribute("aria-busy", String(saving));
   if (!saving) $("#saveStatus").textContent = "";
 }
@@ -236,7 +235,7 @@ $("#recipeForm").addEventListener("submit", async (event) => {
     });
   } catch (error) {
     setSaving(false);
-    $("#saveError").textContent = `保存できませんでした。${error.message}`;
+    $("#saveError").textContent = error.message;
     event.submitter?.focus();
   }
 });
