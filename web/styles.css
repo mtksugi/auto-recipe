@@ -27,12 +27,15 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .search-box { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--muted); }
 .search-box span { font-size: 25px; line-height: 1; }
 .search-box input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); }
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.active-filters { display: contents; }
+.filter-toggle { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); font-size: 13px; }
 .filter-group { margin-top: 18px; }
 .filter-group h2 { margin: 0 0 9px; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; }
-.chip { border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; background: transparent; color: var(--muted); font-size: 12px; }
+.chip { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; background: transparent; color: var(--muted); font-size: 13px; }
 .chip:hover, .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-.result-count { margin: 24px 0 9px; color: var(--muted); font-size: 12px; }
+.result-count { margin: 16px 0 9px; color: var(--muted); font-size: 12px; }
 .recipe-list { display: grid; gap: 8px; }
 .recipe-card { width: 100%; padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; color: var(--ink); }
 .recipe-card:hover, .recipe-card.selected { border-color: var(--accent); box-shadow: 0 4px 16px rgba(72, 50, 34, .07); }
@@ -44,10 +47,12 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .empty-detail h2 { margin: 14px 0 6px; color: var(--ink); font-size: 20px; }
 .empty-detail p { margin: 0; font-size: 13px; }
 .empty-icon { font-size: 36px; }
-.detail-header { padding: 28px 30px 23px; background: #fbefe8; }
+.recipe-detail:focus { outline: 0; }
+.recipe-detail article { display: flex; flex-direction: column; }
+.detail-header { order: -1; padding: 28px 30px 23px; background: #fbefe8; }
 .detail-kicker { margin: 0 0 8px; color: var(--accent); font-size: 12px; font-weight: 700; }
 .detail-header h2 { margin: 0; font-family: Georgia, "Hiragino Mincho ProN", serif; font-size: clamp(25px, 4vw, 38px); line-height: 1.25; }
-.detail-body { padding: 25px 30px 34px; }
+.detail-body { padding: 18px 30px 34px; }
 .detail-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 24px; }
 .servings-control { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
 .servings-control input { width: 56px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 8px; background: white; text-align: center; font: inherit; color: var(--ink); }
@@ -75,7 +80,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .detail-tag { padding: 5px 9px; border-radius: 999px; background: #f0ede5; color: var(--muted); font-size: 11px; }
 .source-link { color: var(--accent); font-size: 12px; }
 .warning { margin: 0 0 20px; padding: 12px 14px; border-left: 3px solid #d4973c; background: #fff7e9; color: #775522; font-size: 12px; line-height: 1.6; }
-.detail-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+.detail-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 25px 30px 0; }
 .back-to-list, .wake-lock-button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--muted); font-size: 12px; cursor: pointer; }
 .wake-lock-button.active { border-color: var(--green); background: #edf4ef; color: var(--green); font-weight: 700; }
 .wake-lock-message { flex-basis: 100%; margin: 0; color: #a1442d; font-size: 12px; }
@@ -87,8 +92,13 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
   .header-actions .text-button { padding: 0 6px; font-size: 11px; }
   .header-link { padding: 0 12px; }
   .layout { display: block; padding: 0 16px 32px; }
+  .viewing-recipe .app-header, .viewing-recipe .search-panel, body:not(.viewing-recipe, .load-failed) .recipe-detail { display: none; }
+  .viewing-recipe .layout { padding: 0; }
   .recipe-detail { margin-top: 18px; border-radius: 14px; }
+  .viewing-recipe .recipe-detail { min-height: 100vh; margin: 0; border: 0; border-radius: 0; overflow: visible; }
+  .detail-header { order: 0; }
   .detail-header, .detail-body { padding: 22px 18px; }
+  .detail-actions { position: sticky; z-index: 5; top: 0; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid var(--line); background: var(--card); }
   .empty-detail { min-height: 300px; }
 }
 .toast { position: fixed; z-index: 10; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); max-width: min(360px, calc(100vw - 36px)); margin: 0; padding: 13px 17px; border-radius: 10px; background: var(--green); box-shadow: 0 8px 24px rgba(41, 39, 35, .18); color: white; font-size: 13px; }
