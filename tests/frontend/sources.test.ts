@@ -55,4 +55,13 @@ describe("source options", () => {
     const recipes = [from("https://youtu.be/a", "見本Ａ"), from("https://www.youtube.com/watch?v=b", "見本a"), from("https://youtu.be/c", "見本B"), from("https://youtu.be/d")];
     expect(sourceOptions(recipes, sourceNames(recipes)).map(({ count }) => count)).toEqual([2, 1, 1]);
   });
+
+  it("separates people on other addresses of a shared site", () => {
+    const recipes = [
+      from("https://twitter.com/a", "花子"), from("https://x.com/a", "花子"), from("https://mobile.twitter.com/b", "タロウ"),
+      from("https://v.lemon8-app.com/a", "花子"), from("https://www.lemon8-app.com/b", "タロウ"),
+    ];
+    expect(sourceOptions(recipes, sourceNames(recipes)).map(({ key, count }) => [key.split("/")[0], count]))
+      .toEqual([["x.com", 2], ["x.com", 1], ["lemon8-app.com", 1], ["lemon8-app.com", 1]]);
+  });
 });

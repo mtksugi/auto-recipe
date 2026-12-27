@@ -6,8 +6,10 @@ const HOST_ALIASES = new Map([
   ["youtu.be", YOUTUBE],
   ["music.youtube.com", YOUTUBE],
   ["fb.watch", "facebook.com"],
+  ["v.lemon8-app.com", "lemon8-app.com"],
   ["threads.net", "threads.com"],
   ["twitter.com", "x.com"],
+  ["mobile.twitter.com", "x.com"],
   ["vm.tiktok.com", "tiktok.com"],
   ["vt.tiktok.com", "tiktok.com"],
 ]);
