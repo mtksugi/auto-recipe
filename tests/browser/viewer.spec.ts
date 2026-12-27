@@ -596,17 +596,46 @@ test("引用元で絞り込み、開き直しても条件が残り、外せる",
   await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");
 });
 
+test("同じ料理名のレシピを、一覧の引用元で見分けられる", async ({ page, request }) => {
+  const title = "麻婆豆腐（架空）";
+  const sources = [
+    { type: "url" as const, url: "https://one.example/a", site: "見本サイト", filename: null },
+    { type: "text" as const, url: null, site: null, filename: "豆腐.txt" },
+    { type: "url" as const, url: "https://two.example/a", site: "見本".repeat(40), filename: null },
+    { type: "unknown" as const, url: null, site: null, filename: null },
+  ];
+  for (const [index, source] of sources.entries()) await saveRecipe(request, { ...importedRecipe, id: `sample-same-${index}`, title, source });
+  await page.goto("/");
+  const cards = page.locator(".recipe-card").filter({ hasText: title });
+  await expect(cards).toHaveCount(4);
+  await expect(cards.locator(".card-source")).toHaveText(["見本サイト", "豆腐.txt（ファイル）", "見本".repeat(40)]);
+  // 長い名前でも、カードの幅は一覧からはみ出さない。
+  const listWidth = (await page.locator("#recipeList").boundingBox())!.width;
+  expect((await cards.nth(2).boundingBox())!.width).toBeLessThanOrEqual(listWidth);
+  expect(listWidth).toBeLessThanOrEqual((await page.locator("#filterToggle").locator("xpath=..").boundingBox())!.width + 1);
+});
+
+test("主要材料を選んでも、選択肢の表示位置を動かさない", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 400 });
+  await page.goto("/");
+  await openFilters(page);
+  await page.addStyleTag({ content: "#ingredientFilters { padding-top: 600px; } #recipeList { min-height: 1500px; }" });
+  const chip = page.locator("[data-main-ingredient]").first();
+  await chip.scrollIntoViewIfNeeded();
+  const before = await page.evaluate("window.scrollY");
+  expect(before).toBeGreaterThan(100);
+  await chip.click();
+  await expect(page.locator("#filterPanel")).toBeVisible();
+  await expect(page.locator("#filterToggle")).not.toBeInViewport();
+});
+
 test("選択肢の下のほうで引用元を選んでも、結果を先頭から見せる", async ({ page, request }) => {
   for (let index = 0; index < 30; index += 1) {
     await saveRecipe(request, { ...importedRecipe, id: `sample-scroll-${index}`, source: { type: "url", url: "https://scroll.example/a", site: "見本サイト", filename: null } });
   }
-  // iPhoneのSafariに合わせ、操作位置を移したときと、上の内容が縮んだときの自動スクロールを止める。
-  await page.addInitScript(`
-    const focus = HTMLElement.prototype.focus;
-    HTMLElement.prototype.focus = function () { focus.call(this, { preventScroll: true }); };
-  `);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto("/");
+  // iPhoneのSafariに合わせ、上の内容が縮んだときの自動スクロールを止める。
   await page.addStyleTag({ content: "* { overflow-anchor: none; }" });
   await openFilters(page);
   await page.locator("#sourceFilters").getByRole("button", { name: /見本サイト/ }).click();
