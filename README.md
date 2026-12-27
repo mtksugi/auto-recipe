@@ -43,6 +43,7 @@ pnpm check
 
 ## ドキュメント
 
+- [開発の進め方](CONTRIBUTING.md)
 - [プロダクト方針](docs/PRODUCT.md)
 - [アーキテクチャ](docs/ARCHITECTURE.md)
 - [UI仕様](docs/UI.md)

@@ -1,8 +1,15 @@
 # Repository Guidelines
 
+## Workflow
+
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) for every change, including who reviews it and how stored recipe data may change.
+- After any change (code, configuration, prompts, schemas, or documentation), have an agent that did not write it review it. Finish the review and address its findings before merging or reporting completion.
+- Merging to `main` deploys to production. Check "マージの判断" in CONTRIBUTING.md for changes that need the owner's approval first.
+- Read [docs/UI.md](docs/UI.md) before changing a screen.
+
 ## Verification
 
-- Before running any Node.js or pnpm command, run `nvm use` so the repository's `.nvmrc` selects Node.js 22.14.0. Do not use the shell's default Node.js version.
+- Before running any Node.js or pnpm command, run `nvm use` so the repository's `.nvmrc` selects Node.js 22.14.0. Do not use the shell's default Node.js version. If that version is missing, run `nvm install` first. Where shell state does not persist between commands, such as Claude Code cloud sessions, select it in the same command: `bash -lc 'nvm use && pnpm check'`.
 - Run `pnpm check` after changing application code.
 - Keep deployment out of verification; use `pnpm exec wrangler deploy --dry-run` when deployment configuration changes.
 
