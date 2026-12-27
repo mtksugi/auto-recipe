@@ -3,6 +3,7 @@ import { requireAuthenticatedUser } from "./auth";
 import { deleteUserRecipe, listUserRecipes, saveUserRecipe } from "./coordinator";
 import { organizeNextIngredients, organizeRecipeIngredients, readIngredientList } from "./ingredients";
 import { normalizeRecipe } from "./openai";
+import { markSavedRecipe, markStepAmounts } from "./step-amounts";
 import type { NormalizePayload } from "./openai";
 import type { Env, Recipe } from "./types";
 
@@ -18,7 +19,7 @@ app.onError((error, context) => {
 app.post("/api/normalize", async (context) => {
   await requireAuthenticatedUser(context.req.raw, context.env);
   const payload = await context.req.json<NormalizePayload>();
-  const recipe = await normalizeRecipe(payload, context.env);
+  const recipe = await markStepAmounts(context.env, await normalizeRecipe(payload, context.env));
   return context.json({ recipe });
 });
 
@@ -27,12 +28,16 @@ app.post("/api/save", async (context) => {
   const payload = await context.req.json<{ recipe?: Recipe }>();
   if (!payload.recipe) throw new Error("レシピが必要です");
   const recipes = await saveUserRecipe(context.env, user.id, payload.recipe);
+  // 印を付ける間に画面を閉じても失われないよう、先に保存しておく。
+  const marking = markSavedRecipe(context.env, user.id, payload.recipe);
+  context.executionCtx.waitUntil(marking);
   // 食材の整理は保存の成否と切り離す。失敗した食材は、次に保存したときか、一覧の画面から整理し直す。
   context.executionCtx.waitUntil(
     organizeRecipeIngredients(context.env, user.id, payload.recipe)
       .catch((error: unknown) => console.error("食材を整理できませんでした", error)),
   );
-  return context.json({ saved: `recipes/${payload.recipe.id}.json`, recipe: payload.recipe, viewer_count: recipes.length });
+  const recipe = await marking;
+  return context.json({ saved: `recipes/${recipe.id}.json`, recipe, viewer_count: recipes.length });
 });
 
 app.delete("/api/recipes/:id", async (context) => {

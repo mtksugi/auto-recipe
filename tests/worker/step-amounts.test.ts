@@ -1,0 +1,282 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stepSegments, unmarkedIngredients } from "../../web/js/step-amounts.js";
+import app from "../../worker/index";
+import { stepAmountMarks } from "../../worker/step-amounts";
+import type { StepAmountsAnswer } from "../../worker/step-amounts";
+import type { Recipe } from "../../worker/types";
+import { MemoryBucket, environment, recipe, request, save } from "./fixtures";
+
+type Mention = StepAmountsAnswer["mentions"][number];
+
+function recipeWith(ingredients: Array<[name: string, amount: string, unit: string]>, ...texts: string[]): Recipe {
+  return {
+    ...recipe("one", "架空の料理"),
+    servings: 2,
+    ingredients: ingredients.map(([name, amount, unit]) => ({
+      id: name, name, reading: "", aliases: [], amount, unit, scalable: /\d/.test(amount), section: null,
+    })),
+    steps: texts.map((text, index) => ({ number: index + 1, text, ingredient_refs: [], time_minutes: null })),
+  };
+}
+
+function mention(step: number, phrase: string, more: Partial<Mention> = {}): Mention {
+  return { step, phrase, occurrence: 1, role: "use", ingredient_ids: [phrase], share: null, ...more };
+}
+
+function amount(step: number, text: string, id: string, occurrence = 1): StepAmountsAnswer["amounts"][number] {
+  return { step, text, occurrence, ingredient_id: id };
+}
+
+function shown(value: Recipe, servings = 2): string[] {
+  return value.steps.map((step) => (stepSegments(step, value, servings) as Array<{ text: string }>).map(({ text }) => text).join(""));
+}
+
+function marked(value: Recipe, mentions: Mention[], amounts: StepAmountsAnswer["amounts"] = []): Recipe {
+  const marks = stepAmountMarks(value, { mentions, amounts });
+  return { ...value, steps: value.steps.map((step) => ({ ...step, amounts: marks.get(step.number) })) };
+}
+
+describe("turning the answer into marks", () => {
+  it("adds the listed amount once and scales the amounts in the text", () => {
+    const value = recipeWith([["水", "200", "ml"], ["しょうゆ", "2", "大さじ"]], "水を加える。", "水が沸いたら、しょうゆ大さじ2を加えて10分煮る。");
+    const result = marked(value, [mention(1, "水"), mention(2, "水", { role: "again" })], [amount(2, "大さじ2", "しょうゆ"), amount(2, "10分", "しょうゆ")]);
+    expect(shown(result, 4)).toEqual(["水（400ml）を加える。", "水が沸いたら、しょうゆ大さじ4を加えて10分煮る。"]);
+  });
+
+  it("shows a divided ingredient as a part and the rest", () => {
+    const value = recipeWith([["しょうゆ", "3", "大さじ"], ["バター", "40", "g"]],
+      "肉にしょうゆをもみ込む。バターの半量を溶かす。", "しょうゆを加え、残りのバターを加える。");
+    expect(shown(marked(value, [
+      mention(1, "しょうゆ"), mention(1, "バターの半量", { ingredient_ids: ["バター"], share: "1/2" }),
+      mention(2, "しょうゆ", { role: "again" }), mention(2, "残りのバター", { ingredient_ids: ["バター"], role: "add_more" }),
+    ]))).toEqual(["肉にしょうゆ（大さじ3の一部）をもみ込む。バターの半量（20g）を溶かす。", "しょうゆ（残り全部）を加え、残りのバターを加える。"]);
+  });
+
+  const sauce: Array<[string, string, string]> = [["しょうゆ", "3", "大さじ"], ["酒", "2", "大さじ"]];
+  const group = (step: number, phrase: string, more: Partial<Mention> = {}) => mention(step, phrase, { ingredient_ids: ["しょうゆ", "酒"], ...more });
+  const later = { role: "add_more" } as const;
+  const soy = "しょうゆ（大さじ3）";
+
+  it.each([
+    ["shows the full amounts of a prepared group", ["Aを混ぜ合わせる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["A（しょうゆ大さじ3、酒大さじ2）を混ぜ合わせる。", "残りのAをかける。"]],
+    ["shows the full amounts before a stated share", ["Aを小鍋で煮立てる。", "肉にAの半量をもみ込む。", "残りのAをかける。"],
+      [group(1, "A"), group(2, "Aの半量", { role: "again", share: "1/2" }), group(3, "A", later)],
+      ["A（しょうゆ大さじ3、酒大さじ2）を小鍋で煮立てる。", "肉にAの半量をもみ込む。", "残りのAをかける。"]],
+    ["hides amounts that may be a part", ["肉にAを加えて混ぜる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["肉にAを加えて混ぜる。", "残りのAをかける。"]],
+    ["hides amounts of a vague part", ["肉にAの一部をもみ込む。", "残りのAをかける。"], [group(1, "Aの一部"), group(2, "A", later)],
+      ["肉にAの一部をもみ込む。", "残りのAをかける。"]],
+    ["matches a shorter name of the group", ["合わせ調味料をもみ込む。", "残りの調味料を加える。"], [group(1, "合わせ調味料"), group(2, "調味料", later)],
+      ["合わせ調味料をもみ込む。", "残りの調味料を加える。"]],
+    ["shows a part when the rest is named", ["しょうゆと酒をもみ込む。", "残りのしょうゆと酒を加える。"],
+      [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "しょうゆと酒", later)],
+      ["しょうゆ（大さじ3の一部）と酒（大さじ2の一部）をもみ込む。", "残りのしょうゆと酒を加える。"]],
+    ["keeps the amounts mixed into a sauce", ["しょうゆと酒を混ぜる。", "残りのたれをかける。"], [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "たれ", later)],
+      [`${soy}と酒（大さじ2）を混ぜる。`, "残りのたれをかける。"]],
+    ["adds only the ingredients not used yet", ["しょうゆをもみ込む。", "残りの調味料を加える。"], [mention(1, "しょうゆ"), group(2, "調味料", later)],
+      [`${soy}をもみ込む。`, "残りの調味料（酒大さじ2）を加える。"]],
+    ["hides amounts mixed into another ingredient", ["ひき肉にAを混ぜる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["ひき肉にAを混ぜる。", "残りのAをかける。"]],
+    ["matches another name of the same group", ["Aを肉にもみ込む。", "残りのたれをかける。"], [group(1, "A"), group(2, "たれ", later)],
+      ["Aを肉にもみ込む。", "残りのたれをかける。"]],
+    ["keeps the amounts of a mixture named after its ingredients", ["しょうゆと酒を混ぜる。", "残りの酒しょうゆをかける。"],
+      [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "酒しょうゆ", later)], [`${soy}と酒（大さじ2）を混ぜる。`, "残りの酒しょうゆをかける。"]],
+    ["keeps the amounts mixed in a bowl", ["ボウルにAを混ぜ合わせる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["ボウルにA（しょうゆ大さじ3、酒大さじ2）を混ぜ合わせる。", "残りのAをかける。"]],
+    ["hides amounts dissolved into a pan", ["鍋にAを溶き入れる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["鍋にAを溶き入れる。", "残りのAをかける。"]],
+    ["hides amounts mixed into a filled bowl", ["ひき肉を入れたボウルにAを混ぜる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["ひき肉を入れたボウルにAを混ぜる。", "残りのAをかける。"]],
+    ["does not take what is left in the pan for a kept portion", ["酒を熱し、肉を焼く。", "フライパンに残った酒でにんにくを炒める。"],
+      [mention(1, "酒"), mention(2, "酒", { role: "again" })], ["酒（大さじ2）を熱し、肉を焼く。", "フライパンに残った酒でにんにくを炒める。"]],
+    ["hides amounts before what is left of a group", ["Aを肉にもみ込む。", "残ったAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["Aを肉にもみ込む。", "残ったAをかける。"]],
+    ["shows a part before what is left of an ingredient", ["酒をふる。", "残った酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
+      ["酒（大さじ2の一部）をふる。", "残った酒を加える。"]],
+    ["tells a kept portion from a prepared seasoning", ["酒をふる。", "取っておいた酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
+      ["酒（大さじ2の一部）をふる。", "取っておいた酒を加える。"]],
+    ["does not add a prepared seasoning again", ["酒を煮切る。", "煮切った酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
+      ["酒（大さじ2）を煮切る。", "煮切った酒を加える。"]],
+  ])("%s", (_case, texts, mentions, expected) => {
+    expect(shown(marked(recipeWith(sauce, ...texts), mentions))).toEqual(expected);
+  });
+
+  it("treats 塩こしょう as the names of two ingredients", () => {
+    const value = recipeWith([["塩", "1", "小さじ"], ["こしょう", "1", "小さじ"]], "塩、こしょうをふる。", "残りの塩こしょうをふる。");
+    expect(shown(marked(value, [mention(1, "塩"), mention(1, "こしょう"), mention(2, "塩こしょう", { ingredient_ids: ["塩", "こしょう"], role: "add_more" })])))
+      .toEqual(["塩（小さじ1の一部）、こしょう（小さじ1の一部）をふる。", "残りの塩こしょうをふる。"]);
+  });
+
+  it("does not count a repeated mention in one step or a mixture as a second use", () => {
+    const value = recipeWith([["みそ", "2", "大さじ"], ["卵", "2", "個"]],
+      "卵を溶き、半分を流す。", "残りの卵液を流す。みそを溶き入れ、みそを入れたら火を止める。");
+    expect(shown(marked(value, [
+      mention(1, "卵"), mention(2, "卵液", { ingredient_ids: ["卵"], role: "add_more" }),
+      mention(2, "みそ"), mention(2, "みそ", { occurrence: 2, role: "again" }),
+    ]))).toEqual(["卵（2個）を溶き、半分を流す。", "残りの卵液を流す。みそ（大さじ2）を溶き入れ、みそを入れたら火を止める。"]);
+  });
+
+  it("does not count the full amount in the text as a divided use", () => {
+    const value = recipeWith([["水", "200", "ml"]], "水を量る。", "水200mlを加える。");
+    expect(shown(marked(value, [mention(1, "水")], [amount(2, "200ml", "水")]))).toEqual(["水（200ml）を量る。", "水200mlを加える。"]);
+  });
+
+  it("ignores answers that do not match the recipe", () => {
+    const value = recipeWith([["水", "200", "ml"], ["米", "2", "合"]], "米を浸水させ、1を炊く。");
+    const result = marked(value, [
+      mention(1, "水"), mention(1, "1", { ingredient_ids: ["米"] }), mention(1, "だし", { ingredient_ids: ["水"] }), mention(9, "米"),
+      mention(1, "米", { occurrence: 0 }), mention(1, "米", { occurrence: -1 }), mention(1, "米", { occurrence: 1e9 }),
+      mention(1, "米", { ingredient_ids: ["不明"] }),
+    ], [amount(1, "3合", "米"), amount(1, "", "米")]);
+    expect(result.steps[0].amounts).toEqual([]);
+    expect((unmarkedIngredients(result) as Array<{ name: string }>).map(({ name }) => name)).toEqual(["水", "米"]);
+  });
+
+  it("names the ingredient when only one of a group is new", () => {
+    const value = recipeWith([["塩", "1", "小さじ"], ["酒", "1", "大さじ"]], "塩をふる。", "調味料を加える。");
+    expect(shown(marked(value, [mention(1, "塩"), mention(2, "調味料", { ingredient_ids: ["塩", "酒"], role: "add_more" })])))
+      .toEqual(["塩（小さじ1）をふる。", "調味料（酒大さじ1）を加える。"]);
+  });
+
+  it("adds nothing to a group whose ingredients are used differently", () => {
+    const value = recipeWith([["塩", "1", "小さじ"], ["酒", "1", "大さじ"]], "塩と酒をふる。", "塩を加える。");
+    expect(shown(marked(value, [mention(1, "塩と酒", { ingredient_ids: ["塩", "酒"] }), mention(2, "塩", { role: "add_more" })])))
+      .toEqual(["塩と酒をふる。", "塩（残り全部）を加える。"]);
+  });
+});
+
+describe("marking on save", () => {
+  const openAI = vi.fn<typeof fetch>();
+  const water = recipeWith([["水", "200", "ml"], ["塩", "少々", ""]], "水と塩を加える。");
+  const waterMark = { start: 0, text: "水", ingredient_refs: ["水"], use: "all", share: null };
+  const saltMark = { start: 2, text: "塩", ingredient_refs: ["塩"], use: "all", share: null };
+
+  function answer(...mentions: Mention[]): Response {
+    return Response.json({ output_text: JSON.stringify({ mentions, amounts: [] }) });
+  }
+
+  /** 保存のあとに続く食材の整理には、空の答えを返す。 */
+  function stepAnswers(...answers: Array<() => Response | Promise<Response>>): void {
+    openAI.mockImplementation(async (_url, init) => {
+      if (!String(init?.body).includes("step_amounts")) return Response.json({ output_text: '{"entries":[]}' });
+      return answers.shift()!();
+    });
+  }
+
+  function stepCalls(): string[] {
+    return openAI.mock.calls.map(([, init]) => String(init?.body)).filter((body) => body.includes("step_amounts"));
+  }
+
+  async function savedSteps(value: Recipe, overrides = {}): Promise<Recipe["steps"]> {
+    const bucket = new MemoryBucket();
+    const response = await save(environment(bucket, { OPENAI_STEP_MODEL: "step-model", ...overrides }), value);
+    expect(response.status).toBe(200);
+    return (JSON.parse(bucket.values.get("users/dev%3Aowner/recipes/one.json")!) as Recipe).steps;
+  }
+
+  beforeEach(() => {
+    openAI.mockReset();
+    vi.stubGlobal("fetch", openAI);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("stores the marks and keeps the text", async () => {
+    stepAnswers(() => answer(mention(1, "水"), mention(1, "塩")));
+    expect(await savedSteps(water)).toEqual([{ ...water.steps[0], amounts: [waterMark, saltMark] }]);
+    expect(stepCalls()).toHaveLength(1);
+    expect(stepCalls()[0]).toContain('"model":"step-model"');
+  });
+
+  it("asks once more about unmarked ingredients and keeps the more complete answer", async () => {
+    stepAnswers(() => answer(mention(1, "水")), () => answer(mention(1, "水"), mention(1, "塩")));
+    expect((await savedSteps(water))[0].amounts).toEqual([waterMark, saltMark]);
+    expect(stepCalls()[1]).toContain("次の材料や分量に印がありませんでした: 塩");
+
+    stepAnswers(() => answer(mention(1, "水")), () => answer());
+    expect((await savedSteps(water))[0].amounts).toEqual([waterMark]);
+  });
+
+  it("keeps the first answer when the second request fails", async () => {
+    stepAnswers(() => answer(mention(1, "水")), () => { throw new Error("timeout"); });
+    expect((await savedSteps(water))[0].amounts).toEqual([waterMark]);
+  });
+
+  it("keeps a later save and a deletion made while the marks are being decided", async () => {
+    for (const interrupt of ["save", "delete"]) {
+      const bucket = new MemoryBucket();
+      const env = environment(bucket);
+      let reply: (response: Response) => void = () => {};
+      const asked = new Promise<void>((resolve) => {
+        stepAnswers(() => { resolve(); return new Promise<Response>((done) => { reply = done; }); });
+      });
+      const background: Promise<unknown>[] = [];
+      const first = request(env, water, background);
+      await asked;
+      // 答えを待つ前に保存は済んでいる。
+      expect(bucket.values.get("users/dev%3Aowner/recipes/one.json")).toContain("水と塩を加える。");
+      const later = { ...water, title: "あとの保存", steps: [{ ...water.steps[0], amounts: [] }] };
+      if (interrupt === "save") await save(env, later);
+      else await app.request("/api/recipes/one", { method: "DELETE" }, env);
+      reply(answer(mention(1, "水"), mention(1, "塩")));
+      expect((await first).status).toBe(200);
+      await Promise.all(background);
+      expect(JSON.parse(bucket.values.get("users/dev%3Aowner/data/recipes.json")!)).toEqual(interrupt === "save" ? [later] : []);
+    }
+  });
+
+  it("asks again when the share cannot be shown", async () => {
+    const half = recipeWith([["牛乳", "200", "ml"]], "牛乳の半量を加える。");
+    const milk = (share: string) => answer(mention(1, "牛乳の半量", { ingredient_ids: ["牛乳"], share }));
+    stepAnswers(() => milk("半量"), () => milk("1/2"));
+    expect((await savedSteps(half))[0].amounts).toEqual([expect.objectContaining({ share: "1/2" })]);
+  });
+
+  it("gives up after the time limit", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    timeout.mockImplementation((ms) => ms === 20_000 ? AbortSignal.abort() : new AbortController().signal);
+    openAI.mockImplementation(async (_url, init) => {
+      init?.signal?.throwIfAborted();
+      return Response.json({ output_text: '{"entries":[]}' });
+    });
+    expect(await savedSteps(water)).toEqual(water.steps);
+  });
+
+  it.each([
+    ["the request fails", () => { throw new Error("offline"); }],
+    ["the answer has an unexpected shape", () => Response.json({ output_text: '{"mentions":[{}]}' })],
+  ])("saves without marks when %s", async (_case, reply) => {
+    stepAnswers(reply);
+    expect(await savedSteps(water)).toEqual(water.steps);
+  });
+
+  it("does not ask when there is nothing to mark or no key", async () => {
+    stepAnswers();
+    const done = { ...water, steps: [{ ...water.steps[0], amounts: [], amounts_off: true }] };
+    expect(await savedSteps(done)).toEqual(done.steps);
+    await savedSteps({ ...water, ingredients: [] });
+    await savedSteps({ ...water, steps: [water.steps[0], water.steps[0]] });
+    await savedSteps(water, { OPENAI_API_KEY: "" });
+    expect(stepCalls()).toHaveLength(0);
+  });
+
+  it("rejects an invalid recipe before asking", async () => {
+    const response = await save(environment(new MemoryBucket()), { ...water, title: "" });
+    expect(response.status).toBe(400);
+    expect(openAI).not.toHaveBeenCalled();
+  });
+
+  it("marks an imported recipe so that it can be checked before saving", async () => {
+    openAI.mockResolvedValueOnce(Response.json({ output_text: JSON.stringify(water) }))
+      .mockResolvedValueOnce(answer(mention(1, "水"), mention(1, "塩")));
+    const response = await app.request("/api/normalize", {
+      method: "POST", body: JSON.stringify({ url: "https://example.com/recipe" }),
+    }, environment(new MemoryBucket()));
+    expect((await response.json<{ recipe: Recipe }>()).recipe.steps[0].amounts).toEqual([waterMark, saltMark]);
+  });
+});
