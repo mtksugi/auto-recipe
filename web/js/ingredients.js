@@ -18,6 +18,7 @@ export function createIngredientIndex(recipes = [], entries = []) {
     const key = normalize(name);
     if (!found.has(key)) found.set(key, item);
   };
+  const filterNames = new Set(entries.map((entry) => entry.filter_name));
   const nameBySpelling = new Map(entries.map((entry) => [normalize(entry.spelling), normalize(entry.name)]));
   const organized = entries.map((entry) => ({
     entry,
@@ -45,8 +46,8 @@ export function createIngredientIndex(recipes = [], entries = []) {
       const key = normalize(query);
       return [...new Set([key, nameBySpelling.get(key) ?? key])];
     },
-    // 選択中の材料の名前を、今の食材リストでの名前に直す。
-    filterNames: (names) => [...new Set(names.map((name) => find(name).filterName))],
+    // 選択中の材料の名前を、今の食材リストでの名前に直す。すでにボタンの名前なら、別の食材の表記と同じでも変えない。
+    filterNames: (names) => [...new Set(names.map((name) => (filterNames.has(name) ? name : find(name).filterName)))],
     // 主要材料は「豚肉」でも、実際の材料が「豚ひき肉」なら「ひき肉」からも探せるようにする。
     // 調味料などが混ざらないよう、主要材料と同じ区分のものに限る。
     filterItems(recipe) {

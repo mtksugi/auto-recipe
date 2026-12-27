@@ -70,6 +70,11 @@ describe("ingredient spellings", () => {
     expect(createIngredientIndex([recipe("a", "ナス")]).filterNames(["なす"])).toEqual(["ナス"]);
   });
 
+  it("keeps a chosen button name that is also written for another ingredient", () => {
+    const list = [entry("ねぎ", "長ねぎ", "長ねぎ", "野菜・きのこ"), entry("青ねぎ", "青ねぎ", "ねぎ", "野菜・きのこ")];
+    expect(createIngredientIndex([], list).filterNames(["ねぎ"])).toEqual(["ねぎ"]);
+  });
+
   it("still merges kana differences and searches before anything is organized", () => {
     const recipes = [recipe("a", "ナス"), recipe("b", "なす"), recipe("c", "豆腐")];
     expect(names(recipes, [])).toEqual(["その他/ナス/2", "その他/豆腐/1"]);

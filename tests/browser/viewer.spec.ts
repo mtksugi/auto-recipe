@@ -488,10 +488,17 @@ test("整理の途中でも、選んだ材料、操作の位置、開いたレ�
   await expect(page.locator(".recipe-card.selected")).toBeInViewport();
 });
 
-test("材料をダブルクリックしても、隣の材料は選ばない", async ({ page }) => {
-  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [withMain("a", "炒め物（架空）", "架空の実", "架空の葉")] }));
+test("材料をダブルクリックしても、隣の材料は選ばず、外さない", async ({ page }) => {
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: [withMain("a", "炒め物（架空）", "架空の実", "架空の葉", "架空の根")] }));
   await page.goto("/");
   await openFilters(page);
-  await page.locator("#ingredientFilters").getByRole("button").first().dblclick();
-  await expect(page.locator("#activeFilters button")).toHaveCount(1);
+  const options = page.locator("#ingredientFilters").getByRole("button");
+  const chosen = page.locator("#activeFilters button");
+  await options.first().dblclick();
+  await expect(chosen).toHaveCount(1);
+  await options.first().click();
+  await options.first().click();
+  await expect(chosen).toHaveCount(3);
+  await chosen.first().dblclick();
+  await expect(chosen).toHaveCount(2);
 });

@@ -117,7 +117,7 @@ function renderFilters(recipes) {
   renderIngredientFilters(recipes);
   onClick("[data-category]", (button) => selectCategory(button.dataset.category));
   onClick("[data-remove-category]", () => changeFilter({ category: "" }));
-  onClick("[data-remove-ingredient]", (button) => removeIngredient(button.dataset.removeIngredient));
+  onSingleClick("[data-remove-ingredient]", (button) => removeIngredient(button.dataset.removeIngredient));
 }
 
 // 裏で一覧を描き直しても、キーボードの操作位置を失わないようにする。
@@ -134,6 +134,13 @@ function onClick(selector, action) {
   document.querySelectorAll(selector).forEach((button) => button.addEventListener("click", () => action(button)));
 }
 
+// 1回目で並びが変わるボタンでは、続けて押した2回目が隣のボタンに当たることがある。
+function onSingleClick(selector, action) {
+  document.querySelectorAll(selector).forEach((button) => button.addEventListener("click", (event) => {
+    if (event.detail <= 1) action(button);
+  }));
+}
+
 // 今の条件に合うレシピで使う食材だけを出す。件数は、その食材を選んだときに残るレシピの数になる。
 function renderIngredientFilters(recipes) {
   const options = ingredientOptions(recipes, state.ingredientIndex, state.ingredientList.groups)
@@ -141,10 +148,7 @@ function renderIngredientFilters(recipes) {
     .filter(({ items }) => items.length);
   $("#ingredientFilters").innerHTML = options.map(ingredientGroup).join("")
     || `<p class="filter-note">ほかに絞り込める材料はありません。</p>`;
-  document.querySelectorAll("[data-main-ingredient]").forEach((button) => button.addEventListener("click", (event) => {
-    // 1回目で並びが変わるため、続けて押した2回目は隣の材料に当たることがある。
-    if (event.detail <= 1) addIngredient(button.dataset.mainIngredient);
-  }));
+  onSingleClick("[data-main-ingredient]", (button) => addIngredient(button.dataset.mainIngredient));
   onClick("[data-expand-group]", (button) => {
     const group = button.dataset.expandGroup;
     state.expandedGroups.add(group);
