@@ -1,0 +1,112 @@
+import { expect, listRecipes, saveRecipe, test } from "./fixtures";
+import { gingerPork, importedRecipe, storedRecipes } from "./recipes";
+
+test("編集して保存すると、変更結果が表示される", async ({ page, request }) => {
+  await page.goto(`/?recipe=${gingerPork.id}`);
+  await page.getByRole("link", { name: "編集" }).click();
+  await page.getByLabel("タイトル").fill("甘めのしょうが焼き（架空）");
+  await page.getByPlaceholder("分量").first().fill("250");
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+
+  await expect(page).toHaveURL(`/?recipe=${gingerPork.id}`);
+  await expect(page.getByRole("status")).toHaveText("「甘めのしょうが焼き（架空）」を保存しました");
+  await expect(page.locator("#recipeDetail h2")).toHaveText("甘めのしょうが焼き（架空）");
+  await expect(page.locator(".ingredient-amount").first()).toHaveText("250g");
+
+  const saved = (await listRecipes(request)).find(({ id }) => id === gingerPork.id);
+  expect(saved).toEqual({
+    ...gingerPork,
+    title: "甘めのしょうが焼き（架空）",
+    ingredients: [{ ...gingerPork.ingredients[0], amount: "250" }, ...gingerPork.ingredients.slice(1)],
+  });
+});
+
+test("保存に失敗すると、入力を残して理由を表示する", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  await page.getByLabel("タイトル").fill("保存できない変更");
+  await page.route("**/api/save", (route) => route.fulfill({ status: 400, json: { error: "保存先に接続できません" } }));
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+
+  await expect(page.locator("#saveError")).toHaveText("保存先に接続できません");
+  await expect(page.getByLabel("タイトル")).toHaveValue("保存できない変更");
+  await expect(page.getByRole("button", { name: "この内容で保存" })).toBeEnabled();
+});
+
+test("完全削除は、キャンセルでは消えず、確認すると消える", async ({ page, request }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "このレシピを完全に削除" }).click();
+  await expect(dialog.getByText(`「${gingerPork.title}」を完全に削除します。`)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "キャンセル" })).toBeFocused();
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await listRecipes(request)).toHaveLength(3);
+
+  await page.getByRole("button", { name: "このレシピを完全に削除" }).click();
+  await dialog.getByRole("button", { name: "完全に削除" }).click();
+
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("status")).toHaveText(`「${gingerPork.title}」を完全に削除しました`);
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+  await expect(page.locator(".recipe-card", { hasText: gingerPork.title })).toHaveCount(0);
+  expect((await listRecipes(request)).map(({ id }) => id)).not.toContain(gingerPork.id);
+});
+
+test("URLから取り込んで確認し、保存できる", async ({ page }) => {
+  let finishReading = () => {};
+  const reading = new Promise<void>((resolve) => { finishReading = resolve; });
+  await page.route("**/api/normalize", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: "https://example.com/recipe" });
+    await reading;
+    await route.fulfill({ json: { recipe: importedRecipe } });
+  });
+  await page.goto("/admin.html");
+  await page.getByLabel("レシピのURL").fill("https://example.com/recipe");
+  await page.getByRole("button", { name: "レシピを取り込む" }).click();
+
+  await expect(page.getByText("レシピを読み取っています")).toBeVisible();
+  await expect(page.getByRole("button", { name: "読み取り中…" })).toBeDisabled();
+  finishReading();
+
+  await expect(page.getByText("内容を読み取りました。確認して保存してください。")).toBeVisible();
+  await expect(page.getByText("レシピを読み取っています")).toBeHidden();
+  await expect(page.getByLabel("タイトル")).toHaveValue(importedRecipe.title);
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page.locator("#recipeDetail h2")).toHaveText(importedRecipe.title);
+});
+
+test("ファイルの内容を送って取り込める", async ({ page }) => {
+  await page.route("**/api/normalize", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      filename: "recipe.txt",
+      mime: "text/plain",
+      data: btoa("sample recipe\n"),
+    });
+    await route.fulfill({ json: { recipe: importedRecipe } });
+  });
+  await page.goto("/admin.html");
+  await page.getByRole("tab", { name: "ファイルから" }).click();
+  await page.getByLabel("レシピのファイル").setInputFiles("tests/browser/recipe.txt");
+  await page.getByRole("button", { name: "レシピを取り込む" }).click();
+  await expect(page.getByLabel("タイトル")).toHaveValue(importedRecipe.title);
+});
+
+test("取り込みに失敗すると、入力を残して再試行できる", async ({ page }) => {
+  await page.route("**/api/normalize", (route) => route.fulfill({ status: 400, json: { error: "ページを読み取れませんでした" } }));
+  await page.goto("/admin.html");
+  await page.getByLabel("レシピのURL").fill("https://example.com/broken");
+  await page.getByRole("button", { name: "レシピを取り込む" }).click();
+
+  await expect(page.locator("#status")).toContainText("ページを読み取れませんでした");
+  await expect(page.getByLabel("レシピのURL")).toHaveValue("https://example.com/broken");
+  await expect(page.getByRole("button", { name: "レシピを取り込む" })).toBeEnabled();
+  await expect(page.locator("#editor")).toBeHidden();
+});
+
+test("同時に保存しても、すべてのレシピが残る", async ({ request }) => {
+  const added = Array.from({ length: 5 }, (_, index) => ({ ...importedRecipe, id: `sample-parallel-${index}` }));
+  await Promise.all(added.map((recipe) => saveRecipe(request, recipe)));
+
+  const ids = (await listRecipes(request)).map(({ id }) => id).sort();
+  expect(ids).toEqual([...storedRecipes, ...added].map(({ id }) => id).sort());
+});

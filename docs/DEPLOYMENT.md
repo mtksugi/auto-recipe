@@ -81,8 +81,8 @@ API TokenそのものをGitへ保存しない。
 
 `.github/workflows/ci.yml`が次を行う。
 
-- Pull Request: `pnpm check:ci`、デプロイの予行、依存関係の検査
-- mainへのpush: `pnpm check:ci`、デプロイの予行、`wrangler deploy`
+- Pull Request: `pnpm check:ci`、ブラウザテスト、デプロイの予行、依存関係の検査
+- mainへのpush: `pnpm check:ci`、ブラウザテスト、デプロイの予行、`wrangler deploy`
 - 手動実行: `main`では同じ検証後にデプロイ。ほかのブランチでは検証だけを行う
 
 実行の待ち行列はPRと`main`で分けている。PRに新しいコミットを追加すると、同じPRの古い検証は取り消される。

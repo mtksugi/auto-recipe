@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:browser": "playwright test",
     "test:frontend": "vitest run tests/frontend",
     "test:worker": "vitest run tests/worker",
     "quality:dead-code": "knip",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260801.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/coverage-v8": "4.1.10",
     "eslint": "10.8.1",

@@ -41,6 +41,12 @@ pnpm dev
 pnpm check
 ```
 
+主要な画面操作をブラウザで確かめる。手元の空の保存先と架空のレシピを使い、OpenAIは呼ばない。初回だけ`pnpm exec playwright install chromium`でブラウザを用意する。
+
+```bash
+pnpm test:browser
+```
+
 ## ドキュメント
 
 - [開発の進め方](CONTRIBUTING.md)
