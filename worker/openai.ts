@@ -74,7 +74,7 @@ export function responseText(response: OpenAIResponse): string {
     .join("");
 }
 
-export async function normalizeRecipe(payload: NormalizePayload, env: Env): Promise<Recipe> {
+export async function requestOpenAIJson<T>(body: Record<string, unknown>, env: Env, signal?: AbortSignal): Promise<T> {
   if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEYが設定されていません");
   const response = await fetch(OPENAI_RESPONSES_URL, {
     method: "POST",
@@ -82,11 +82,16 @@ export async function normalizeRecipe(payload: NormalizePayload, env: Env): Prom
       Authorization: `Bearer ${env.OPENAI_API_KEY}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(buildOpenAIRequest(payload, env)),
+    body: JSON.stringify(body),
+    signal,
   });
   const result = await response.json<OpenAIResponse & { error?: { message?: string } }>();
   if (!response.ok) throw new Error(result.error?.message || `OpenAI API error ${response.status}`);
   const text = responseText(result);
-  if (!text) throw new Error("OpenAI APIからレシピJSONを取得できませんでした");
-  return JSON.parse(text) as Recipe;
+  if (!text) throw new Error("OpenAI APIからJSONを取得できませんでした");
+  return JSON.parse(text) as T;
+}
+
+export async function normalizeRecipe(payload: NormalizePayload, env: Env): Promise<Recipe> {
+  return requestOpenAIJson<Recipe>(buildOpenAIRequest(payload, env), env);
 }
