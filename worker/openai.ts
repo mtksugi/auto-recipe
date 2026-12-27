@@ -1,5 +1,5 @@
 import normalizerPrompt from "../prompts/recipe_normalizer.md";
-import recipeSchema from "../schemas/recipe.schema.json";
+import { outputRecipeSchema } from "./recipe-schema";
 import type { Env, Recipe } from "./types";
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
@@ -26,7 +26,7 @@ function urlRequest(url: string, env: Env): Record<string, unknown> {
     tools: [{ type: "web_search" }],
     tool_choice: "required",
     input: [{ role: "user", content: [{ type: "input_text", text: input }] }],
-    text: { format: { type: "json_schema", name: "auto_recipe", strict: true, schema: recipeSchema } },
+    text: { format: { type: "json_schema", name: "auto_recipe", strict: true, schema: outputRecipeSchema } },
   };
 }
 
@@ -46,7 +46,7 @@ function fileRequest(payload: NormalizePayload, env: Env): Record<string, unknow
         { type: "input_text", text: normalizerPrompt },
       ],
     }],
-    text: { format: { type: "json_schema", name: "auto_recipe", strict: true, schema: recipeSchema } },
+    text: { format: { type: "json_schema", name: "auto_recipe", strict: true, schema: outputRecipeSchema } },
   };
 }
 
