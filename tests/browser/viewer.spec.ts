@@ -556,6 +556,12 @@ test("引用元が多いときは一部だけを見せ、残りを開ける", as
   await expect(page.locator("[data-source]")).toHaveCount(11);
   await expect(page.locator("#filterPanel")).toBeVisible();
   await expect(page.locator("#activeFilters").getByRole("button")).toHaveCount(0);
+
+  // キーボードで開くと、新しく出た最初の引用元へ移る。
+  await page.reload();
+  await openFilters(page);
+  await page.getByRole("button", { name: "引用元のほか3種類を見る" }).press("Enter");
+  await expect(page.locator("[data-source]").nth(8)).toBeFocused();
 });
 
 test("食材リストを読めなくても、なくなった引用元の条件は外す", async ({ page }) => {

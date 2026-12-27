@@ -261,7 +261,7 @@ function sourceLine(recipe) {
   const source = recipeSource(recipe);
   const { url, filename } = source;
   const name = displaySourceName(source, state.sourceNames);
-  if (url) return `<a class="source-line" href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">引用元：${escapeHtml(name)} <span aria-hidden="true">↗</span></a>`;
+  if (url) return `<a class="source-line" href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">引用元：${escapeHtml(name)}&nbsp;<span aria-hidden="true">↗</span></a>`;
   const label = name ?? (filename && `${filename}（ファイル）`);
   return label ? `<p class="source-line">引用元：${escapeHtml(label)}</p>` : "";
 }

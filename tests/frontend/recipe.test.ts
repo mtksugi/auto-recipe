@@ -103,5 +103,8 @@ describe("frontend recipe behavior", () => {
     expect(filterRecipes([other, porkRecipe], { query: "豚肉" })).toEqual([porkRecipe, other]);
     const unnamed = { ...eggRecipe, source: { ...source, site: "www.example.com" } };
     expect(filterRecipes([other, unnamed], { query: "豚肉キッチン" }, undefined, sourceNames([other, unnamed]))).toHaveLength(2);
+    const renamed = { ...eggRecipe, source: { ...source, site: "Pork Kitchen" } };
+    expect(filterRecipes([other, other, renamed], { query: "豚肉キッチン" }, undefined, sourceNames([other, other, renamed]))).toHaveLength(3);
+    expect(filterRecipes([eggRecipe], { query: "URLなし" }, undefined, sourceNames([eggRecipe]))).toEqual([]);
   });
 });

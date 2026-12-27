@@ -1,6 +1,6 @@
 import { createIngredientIndex } from "./ingredients.js";
 import { normalize } from "./normalize.js";
-import { displaySourceName, recipeSource } from "./sources.js";
+import { recipeSource } from "./sources.js";
 
 const EMPTY_INDEX = createIngredientIndex();
 
@@ -13,7 +13,9 @@ function ingredientTerms(items, index) {
 
 function sourceTerms(recipe, names) {
   const source = recipeSource(recipe);
-  return [displaySourceName(source, names), source.host, source.url && new URL(source.url).hostname].map(normalize);
+  if (!source.url) return [normalize(source.name)];
+  // 絞り込みに出す名前でも、そのサイトのすべてのレシピが見つかるようにする。
+  return [source.name, names.get(source.key), source.host, new URL(source.url).hostname].map(normalize);
 }
 
 export function scoreRecipe(recipe, query, index = EMPTY_INDEX, names = new Map()) {

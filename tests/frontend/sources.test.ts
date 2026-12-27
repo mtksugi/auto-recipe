@@ -16,6 +16,7 @@ describe("recipe source", () => {
     ["保存した名前", from("https://www.example.com/a", "サンプルキッチン"), "サンプルキッチン"],
     ["一括移行で入ったドメイン", from("https://www.example.com/a", "www.example.com"), "example.com"],
     ["名前なし", from("https://www.example.com/a"), "example.com"],
+    ["短いドメイン", from("https://m.example/a"), "m.example"],
     ["ドメインに似た正式名", from("https://example.com/a", "Sample.recipe"), "Sample.recipe"],
     ["YouTubeのチャンネル", from("https://youtu.be/a", "見本チャンネル"), "見本チャンネル"],
     ["名前のないYouTube", from("https://m.youtube.com/watch?v=a", "www.youtube.com"), "YouTube"],
