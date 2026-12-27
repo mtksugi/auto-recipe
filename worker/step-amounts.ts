@@ -33,6 +33,10 @@ type WrittenAmount = Located & { text: string; id: string };
 // 「しょうゆを加え」「塩とこしょうをふり」のように、入れる動作が続くか。「加えた鍋」のような修飾は除く。
 const ADDED = /^(?:[、と][^。、]{1,12})*を[^。、]{0,8}(?:加え(?!た)|入れ(?!た)|かけ(?!た)|ふる|ふり|振り|回し|たら|熱し|ひき|ひく|溶き入れ|からめ)/;
 
+const REST = "残りの?|残った|残した|残しておいた|取っておいた|とっておいた|取り分けた|取り分けておいた";
+const REST_BEFORE = new RegExp(`(?:${REST})$`);
+const REST_PREFIX = new RegExp(`^(?:${REST})`);
+
 // 「Aを混ぜ合わせる」のように、全量を用意するだけの動作が続くか。
 const PREPARED = /^を?(?:よく|しっかり|すべて|全部)?(?:混ぜ|合わせ|溶(?!き入れ|き加え)|作)/;
 
@@ -85,7 +89,7 @@ function locatedMentions(recipe: Recipe, texts: Map<number, string>, answer: Ste
 function listsNames(phrase: string, names: string[]): boolean {
   if (!names.every((name) => phrase.includes(name))) return false;
   const others = [...names].sort((a, b) => b.length - a.length).reduce((text, name) => text.replace(name, ""), phrase);
-  return /^[とや、・\s]+$/.test(others);
+  return /^[とや、・\s]+$/.test(others) || /^塩(?:こしょう|コショウ|胡椒)$/.test(phrase);
 }
 
 function sameIngredients(a: LocatedMention, b: LocatedMention): boolean {
@@ -110,7 +114,7 @@ function hideUnclearAmounts(
   for (const before of counted.filter(sameGroup)) {
     const text = texts.get(before.step) ?? "";
     // 「ひき肉にAを混ぜ」は、ほかの材料に加えるだけなので、全量とは限らない。
-    const intoOther = /[にへ]$/.test(text.slice(0, before.start));
+    const intoOther = /(?<!ボウル|ボール|容器|器)[にへ]$/.test(text.slice(0, before.start));
     before.unlabeled ||= intoOther || !PREPARED.test(text.slice(before.start + before.phrase.length));
   }
 }
@@ -126,9 +130,9 @@ function countedMentions(
   const counted: CountedMention[] = [];
   for (const mention of mentions) {
     const text = texts.get(mention.step) ?? "";
-    const bare = mention.phrase.replace(/^残りの?/, "");
+    const bare = mention.phrase.replace(REST_PREFIX, "");
     const single = mention.ingredient_ids.length === 1;
-    const saysRest = /残りの?$/.test(text.slice(0, mention.start)) || bare !== mention.phrase;
+    const saysRest = REST_BEFORE.test(text.slice(0, mention.start)) || bare !== mention.phrase;
     const added = ADDED.test(text.slice(mention.start + mention.phrase.length));
     const amountsOf = (id: string) => written.filter((amount) => amount.id === id);
     const previousStep = (id: string) => Math.max(

@@ -82,10 +82,22 @@ describe("turning the answer into marks", () => {
       ["Aを肉にもみ込む。", "残りのたれをかける。"]],
     ["keeps the amounts of a mixture named after its ingredients", ["しょうゆと酒を混ぜる。", "残りの酒しょうゆをかける。"],
       [mention(1, "しょうゆ"), mention(1, "酒"), group(2, "酒しょうゆ", later)], [`${soy}と酒（大さじ2）を混ぜる。`, "残りの酒しょうゆをかける。"]],
+    ["keeps the amounts mixed in a bowl", ["ボウルにAを混ぜ合わせる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["ボウルにA（しょうゆ大さじ3、酒大さじ2）を混ぜ合わせる。", "残りのAをかける。"]],
+    ["hides amounts dissolved into a pan", ["鍋にAを溶き入れる。", "残りのAをかける。"], [group(1, "A"), group(2, "A", later)],
+      ["鍋にAを溶き入れる。", "残りのAをかける。"]],
+    ["tells a kept portion from a prepared seasoning", ["酒をふる。", "取っておいた酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
+      ["酒（大さじ2の一部）をふる。", "取っておいた酒を加える。"]],
     ["does not add a prepared seasoning again", ["酒を煮切る。", "煮切った酒を加える。"], [mention(1, "酒"), mention(2, "酒", { role: "again" })],
       ["酒（大さじ2）を煮切る。", "煮切った酒を加える。"]],
   ])("%s", (_case, texts, mentions, expected) => {
     expect(shown(marked(recipeWith(sauce, ...texts), mentions))).toEqual(expected);
+  });
+
+  it("treats 塩こしょう as the names of two ingredients", () => {
+    const value = recipeWith([["塩", "1", "小さじ"], ["こしょう", "1", "小さじ"]], "塩、こしょうをふる。", "残りの塩こしょうをふる。");
+    expect(shown(marked(value, [mention(1, "塩"), mention(1, "こしょう"), mention(2, "塩こしょう", { ingredient_ids: ["塩", "こしょう"], role: "add_more" })])))
+      .toEqual(["塩（小さじ1の一部）、こしょう（小さじ1の一部）をふる。", "残りの塩こしょうをふる。"]);
   });
 
   it("does not count a repeated mention in one step or a mixture as a second use", () => {
