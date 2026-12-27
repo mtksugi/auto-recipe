@@ -3,24 +3,28 @@ import {
   escapeHtml,
   filterRecipes,
   resolveSelection,
-  safeHttpUrl,
   uniqueValues,
 } from "./recipe.js";
 import { createIngredientIndex, ingredientOptions } from "./ingredients.js";
 import { recipeIdFromLocation, recipeUrl } from "./navigation.js";
 import { dropMissingOptions, emptyConditions, loadConditions, saveConditions } from "./search-conditions.js";
+import { displaySourceName, NO_URL, recipeSource, sourceNames, sourceOptions } from "./sources.js";
 import { fixedAmountsNotice, stepHtml } from "./step-amounts.js";
 import { fetchIngredientList, fetchRecipeIndex, organizeIngredients } from "./viewer-data.js";
 import { ScreenWakeLock } from "./wake-lock.js";
 
 // 区分ごとに最初から見せる食材の数。
 const VISIBLE_INGREDIENTS = 5;
+// 最初から見せる引用元の数。
+const VISIBLE_SOURCES = 8;
 
 const state = {
   recipes: [],
   ingredientList: { groups: [], entries: [], unorganized: 0 },
   ingredientIndex: createIngredientIndex(),
   expandedGroups: new Set(),
+  sourceNames: new Map(),
+  allSourcesShown: false,
   organizing: false,
   organizeMessage: "",
   loaded: false,
@@ -37,7 +41,7 @@ const browserStorage = () => window.localStorage;
 const $ = (selector) => document.querySelector(selector);
 
 function filteredRecipes() {
-  return filterRecipes(state.recipes, state, state.ingredientIndex);
+  return filterRecipes(state.recipes, state, state.ingredientIndex, state.sourceNames);
 }
 
 function useIngredientList(list) {
@@ -51,6 +55,7 @@ function filterOptions() {
   return {
     categories: uniqueValues(state.recipes.flatMap((recipe) => recipe.categories ?? [])),
     mainIngredients: state.recipes.flatMap((recipe) => state.ingredientIndex.filterItems(recipe).map((item) => item.filterName)),
+    sources: [...state.sourceNames.keys()],
   };
 }
 
@@ -84,7 +89,7 @@ function setFiltersOpen(open) {
 }
 
 function renderFilterToggle(count) {
-  $("#filterToggle").textContent = $("#filterPanel").hidden ? "カテゴリ・材料で絞り込む" : `閉じて${count}件を見る`;
+  $("#filterToggle").textContent = $("#filterPanel").hidden ? "カテゴリ・材料・引用元で絞り込む" : `閉じて${count}件を見る`;
 }
 
 function changeFilter(changes) {
@@ -96,6 +101,11 @@ function changeFilter(changes) {
 function selectCategory(category) {
   setFiltersOpen(false);
   changeFilter({ category });
+}
+
+function selectSource(source) {
+  setFiltersOpen(false);
+  changeFilter({ source: source === state.source ? "" : source });
 }
 
 // 続けて選べるよう、材料を選んでも絞り込みは開いたままにする。
@@ -113,11 +123,14 @@ function renderFilters(recipes) {
   $("#activeFilters").innerHTML = [
     ...(state.category ? [removeChip(state.category, "data-remove-category")] : []),
     ...state.mainIngredients.map((name) => removeChip(name, "data-remove-ingredient")),
+    ...(state.source ? [removeChip(state.sourceNames.get(state.source), "data-remove-source")] : []),
   ].join("");
   renderFilterToggle(recipes.length);
   renderIngredientFilters(recipes);
+  renderSourceFilters();
   onClick("[data-category]", (button) => selectCategory(button.dataset.category));
   onClick("[data-remove-category]", () => changeFilter({ category: "" }));
+  onSingleClick("[data-remove-source]", () => changeFilter({ source: "" }));
   onSingleClick("[data-remove-ingredient]", (button) => removeIngredient(button.dataset.removeIngredient));
 }
 
@@ -166,6 +179,27 @@ function ingredientGroup({ group, items }) {
   const chips = shown.map(({ name, count }) => `<button class="chip" type="button" data-main-ingredient="${escapeHtml(name)}" aria-label="${escapeHtml(name)} ${count}件">${escapeHtml(name)} <span class="chip-count">${count}</span></button>`);
   if (!showAll) chips.push(`<button class="chip" type="button" data-expand-group="${escapeHtml(group)}" aria-label="${escapeHtml(group)}のほか${items.length - shown.length}種類を見る">ほか${items.length - shown.length}種類を見る</button>`);
   return `<div class="filter-group" data-ingredient-group="${escapeHtml(group)}"><h3>${escapeHtml(group)}</h3><div class="chips">${chips.join("")}</div></div>`;
+}
+
+// 別の引用元へ選び直せるよう、引用元以外の条件に合うレシピから選択肢を作る。
+function renderSourceFilters() {
+  const options = sourceOptions(filterRecipes(state.recipes, { ...state, source: "" }, state.ingredientIndex, state.sourceNames), state.sourceNames);
+  $("#sourceFilterGroup").hidden = !options.some(({ key }) => key !== NO_URL);
+  // 残りが1つだけなら、開くボタンの代わりにその引用元を出す。
+  const showAll = state.allSourcesShown || options.length <= VISIBLE_SOURCES + 1;
+  const shown = showAll ? options : options.filter(({ key }, index) => index < VISIBLE_SOURCES || key === state.source);
+  const chips = shown.map(({ key, name, count }) => {
+    const active = key === state.source;
+    return `<button class="chip${active ? " active" : ""}" type="button" aria-pressed="${active}" data-source="${escapeHtml(key)}" aria-label="${escapeHtml(name)} ${count}件">${escapeHtml(name)} <span class="chip-count">${count}</span></button>`;
+  });
+  if (!showAll) chips.push(`<button class="chip" type="button" data-expand-sources aria-label="引用元のほか${options.length - shown.length}種類を見る">ほか${options.length - shown.length}種類を見る</button>`);
+  $("#sourceFilters").innerHTML = chips.join("");
+  onSingleClick("[data-source]", (button) => selectSource(button.dataset.source));
+  onClick("[data-expand-sources]", () => {
+    state.allSourcesShown = true;
+    renderSourceFilters();
+    document.querySelectorAll("[data-source]")[VISIBLE_SOURCES]?.focus();
+  });
 }
 
 function categoryChip(value, label) {
@@ -224,6 +258,15 @@ function renderList(recipes) {
   }));
 }
 
+function sourceLine(recipe) {
+  const source = recipeSource(recipe);
+  const { url, filename } = source;
+  const name = displaySourceName(source, state.sourceNames);
+  if (url) return `<a class="source-line" href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">引用元：${escapeHtml(name)}&nbsp;<span aria-hidden="true">↗</span></a>`;
+  const label = name ?? (filename && `${filename}（ファイル）`);
+  return label ? `<p class="source-line">引用元：${escapeHtml(label)}</p>` : "";
+}
+
 function renderDetail() {
   const recipe = state.recipes.find((item) => item.id === state.selectedId);
   if (!recipe) {
@@ -232,8 +275,6 @@ function renderDetail() {
   }
   const targetServings = recipe.servings ? (state.servings || recipe.servings) : null;
   const flags = recipe.review_flags ?? [];
-  const sourceUrl = safeHttpUrl(recipe.source?.url);
-  const source = sourceUrl ? `<a class="source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noreferrer noopener">元ソースを開く</a>` : "";
   $("#recipeDetail").innerHTML = `<article>
     <div class="detail-actions">
       <button id="backToList" class="back-to-list" type="button">← レシピ一覧へ</button>
@@ -248,12 +289,13 @@ function renderDetail() {
         </div>
         <a class="edit-recipe-link" href="admin.html?recipe=${encodeURIComponent(recipe.id)}"><span aria-hidden="true">✎</span> 編集</a>
       </div>
+      ${sourceLine(recipe)}
     </header>
     <div class="detail-body">
       ${flags.length ? `<p class="warning"><strong>要確認：</strong>${flags.map(escapeHtml).join(" / ")}</p>` : ""}
       <div class="detail-toolbar">
         ${recipe.servings ? `<div class="servings-control"><span>何人分？</span><button class="servings-step" type="button" data-servings-delta="-1" aria-label="人数を1人減らす">−</button><input id="servingsInput" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="30" value="${targetServings}" aria-label="人数"><button class="servings-step" type="button" data-servings-delta="1" aria-label="人数を1人増やす">＋</button><span>人</span><button class="servings-reset" type="button" id="resetServings">標準に戻す</button></div>` : `<span class="servings-note">人数換算なし（原文量）</span>`}
-        <div class="detail-meta">${recipe.time_minutes ? `<span class="time-badge"><span aria-hidden="true">◷</span> 調理時間 <strong>${recipe.time_minutes}分</strong></span>` : ""}${source}</div>
+        <div class="detail-meta">${recipe.time_minutes ? `<span class="time-badge"><span aria-hidden="true">◷</span> 調理時間 <strong>${recipe.time_minutes}分</strong></span>` : ""}</div>
       </div>
       <section class="detail-section"><h3>材料</h3><ul class="ingredient-list">${(recipe.ingredients ?? []).map((ingredient) => `<li><span>${escapeHtml(ingredient.name)}</span><span class="ingredient-amount">${escapeHtml(displayAmount(ingredient, recipe, targetServings))}</span></li>`).join("")}</ul></section>
       <section class="detail-section"><h3>作り方</h3><p id="fixedAmounts" class="fixed-amounts" role="status">${escapeHtml(fixedAmountsNotice(recipe, targetServings))}</p><ol class="step-list">${(recipe.steps ?? []).map((step) => `<li><span class="step-number">${step.number}</span><span class="step-text">${stepHtml(step, recipe, targetServings)}</span></li>`).join("")}</ol></section>
@@ -390,11 +432,14 @@ async function init() {
       fetchIngredientList(fetch).catch((error) => { console.error(error); return null; }),
     ]);
     state.recipes = recipes;
+    state.sourceNames = sourceNames(recipes);
     useIngredientList(ingredientList ?? state.ingredientList);
     state.loaded = true;
-    // 食材リストがないと、まとめた名前の条件が一時的に見つからなくなる。条件は外さず、理由を伝える。
+    // 食材リストがないと、まとめた名前の条件が一時的に見つからなくなる。材料の条件は外さず、理由を伝える。
     $("#ingredientListNotice").hidden = Boolean(ingredientList);
-    if (ingredientList) Object.assign(state, dropMissingOptions(state, filterOptions()));
+    const options = filterOptions();
+    if (!ingredientList) options.mainIngredients = state.mainIngredients;
+    Object.assign(state, dropMissingOptions(state, options));
     saveConditions(browserStorage, state);
     const savedNotice = takeSavedNotice();
     if (savedNotice) {

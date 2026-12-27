@@ -29,6 +29,7 @@
 - `main_ingredients` は通常1〜3件に絞る。料理の中心でない野菜や調味料を主要材料にしない。
 - `main_ingredients.ingredient_refs` には、主要材料に対応する ingredients のIDを入れる。
 - YouTube URLやレシピサイトURLは、入力に存在する場合だけ source に記録する。
+- `source.site` には、サイトの正式名だけを短く入れる。YouTubeはチャンネル名を入れる。キャッチコピー、サイトの説明、ページのタイトル、ドメインは入れない。名前が分からなければ null にする。
 - `review_flags` には、人間が確認すべき具体的な問題だけを短く記録する。
 
 ## 確認対象

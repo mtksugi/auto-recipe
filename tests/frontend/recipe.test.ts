@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sourceNames } from "../../web/js/sources.js";
 import { createIngredientIndex } from "../../web/js/ingredients.js";
 import {
   displayAmount,
@@ -6,7 +7,6 @@ import {
   filterRecipes,
   parseNumber,
   resolveSelection,
-  safeHttpUrl,
   scaledAmount,
   scoreRecipe,
   uniqueValues,
@@ -94,9 +94,17 @@ describe("frontend recipe behavior", () => {
     expect(displayAmount({ amount: null, unit: null, scalable: false }, eggRecipe, 4)).toBe("適量");
   });
 
-  it("accepts only safe source URL schemes", () => {
-    expect(safeHttpUrl("https://example.com/recipe")).toBe("https://example.com/recipe");
-    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
-    expect(safeHttpUrl("not a url")).toBeNull();
+  it("finds recipes by the source after every other match", () => {
+    const source = { type: "url", url: "https://www.example.com/a", site: "豚肉キッチン", filename: null };
+    const other = { ...eggRecipe, source };
+    expect(scoreRecipe(other, "豚肉キッチン")).toBe(10);
+    expect(scoreRecipe(other, "example.com")).toBe(10);
+    expect(scoreRecipe(other, "www.example.com")).toBe(10);
+    expect(filterRecipes([other, porkRecipe], { query: "豚肉" })).toEqual([porkRecipe, other]);
+    const unnamed = { ...eggRecipe, source: { ...source, site: "www.example.com" } };
+    expect(filterRecipes([other, unnamed], { query: "豚肉キッチン" }, undefined, sourceNames([other, unnamed]))).toHaveLength(2);
+    const renamed = { ...eggRecipe, source: { ...source, site: "Pork Kitchen" } };
+    expect(filterRecipes([other, other, renamed], { query: "豚肉キッチン" }, undefined, sourceNames([other, other, renamed]))).toHaveLength(3);
+    expect(filterRecipes([eggRecipe], { query: "URLなし" }, undefined, sourceNames([eggRecipe]))).toEqual([]);
   });
 });

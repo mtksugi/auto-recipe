@@ -1,5 +1,6 @@
 import normalizerPrompt from "../prompts/recipe_normalizer.md";
 import { outputRecipeSchema } from "./recipe-schema";
+import { withImportedSource } from "./source";
 import type { Env, Recipe } from "./types";
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
@@ -93,5 +94,6 @@ export async function requestOpenAIJson<T>(body: Record<string, unknown>, env: E
 }
 
 export async function normalizeRecipe(payload: NormalizePayload, env: Env): Promise<Recipe> {
-  return requestOpenAIJson<Recipe>(buildOpenAIRequest(payload, env), env);
+  const recipe = await requestOpenAIJson<Recipe>(buildOpenAIRequest(payload, env), env);
+  return withImportedSource(recipe, payload);
 }
