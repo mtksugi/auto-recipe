@@ -157,6 +157,114 @@ test("検索条件を変えて対象外になったレシピは閉じる", async
   await expect(page.getByRole("heading", { name: "レシピを選んでください" })).toBeVisible();
 });
 
+test("人数欄を触ったあとも、1回で一覧の同じ位置へ戻れる", async ({ page, request }) => {
+  await fillLongList(request);
+  await page.goto("/");
+  const card = page.locator(".recipe-card", { hasText: "和え物8（架空）" });
+  await card.scrollIntoViewIfNeeded();
+  const scrollBefore = await page.evaluate<number>("window.scrollY");
+  expect(scrollBefore).toBeGreaterThan(0);
+
+  await card.click();
+  await page.getByRole("spinbutton", { name: "人数" }).fill("3");
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(scrollBefore);
+
+  await card.click();
+  await page.getByRole("spinbutton", { name: "人数" }).click();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(scrollBefore);
+});
+
+test("ほかのページから戻ったときや、詳細で読み込み直したあとも、一覧の位置が残る", async ({ page, request }) => {
+  await fillLongList(request);
+  await page.goto("/");
+  await expect(page.locator(".recipe-card")).toHaveCount(13);
+  await page.evaluate("window.scrollTo(0, 300)");
+  await page.goto("/admin.html");
+  await page.goBack();
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(300);
+
+  await page.locator(".recipe-card", { hasText: "和え物5（架空）" }).click();
+  const scrollBefore = await page.evaluate<number>("history.state.listScroll");
+  await page.reload();
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(scrollBefore);
+});
+
+test("レシピを開いたまま条件を変えて戻っても、見たレシピが見える", async ({ page, request, isMobile }) => {
+  test.skip(isMobile, "スマートフォンでは、詳細の表示中に検索条件を変えられない");
+  await fillLongList(request);
+  await page.goto("/");
+  await page.evaluate("window.scrollTo(0, document.body.scrollHeight)");
+  await page.locator(".recipe-card", { hasText: "和え物8（架空）" }).click();
+  await page.getByRole("searchbox").fill("和え物8");
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await expect(page.locator(".recipe-card.selected")).toBeInViewport();
+});
+
+test("カードをダブルクリックしても、押したレシピが開く", async ({ page, request, isMobile }) => {
+  test.skip(isMobile, "スマートフォンでは、1回目で詳細の画面に変わる");
+  await fillLongList(request);
+  await page.goto("/");
+  const card = page.locator(".recipe-card", { hasText: "和え物8（架空）" });
+  await card.scrollIntoViewIfNeeded();
+  await card.dblclick();
+  await expect(page.locator("#recipeDetail h2")).toHaveText("和え物8（架空）");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
+
+test("一覧にないレシピから戻ると、一覧の先頭を表示する", async ({ page, request }) => {
+  await fillLongList(request);
+  await page.goto("/");
+  await page.getByRole("searchbox").fill("和え物");
+  await page.goto(`/?recipe=${gingerPork.id}`);
+  await expect(page.locator("#recipeDetail h2")).toHaveText(gingerPork.title);
+  await page.evaluate("window.scrollTo(0, document.body.scrollHeight)");
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate<number>("window.scrollY")).toBe(0);
+});
+
+test("戻った先のレシピがなくなっていたら、URLからも外す", async ({ page }) => {
+  await page.goto(`/?recipe=${gingerPork.id}`);
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await page.route("**/data/recipes.json", (route) => route.fulfill({ json: storedRecipes.slice(1) }));
+  await page.reload();
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("#resultCount")).toHaveText("2件のレシピ");
+});
+
+test("ブラウザに保存できなくても、検索と閲覧ができる", async ({ page }) => {
+  await page.addInitScript(`for (const name of ["localStorage", "sessionStorage"]) {
+    Object.defineProperty(window, name, { get() { throw new DOMException("blocked", "SecurityError"); } });
+  }`);
+  await page.goto("/");
+  await page.getByRole("searchbox").fill("しょうが");
+  await page.locator(".recipe-card", { hasText: gingerPork.title }).click();
+  await expect(page.locator("#recipeDetail h2")).toHaveText(gingerPork.title);
+});
+
+test("一覧へ戻ると、画面を消さない設定を解除する", async ({ page }) => {
+  await page.addInitScript(`Object.defineProperty(navigator, "wakeLock", { value: {
+    request: async () => ({ released: false, addEventListener() {}, async release() { this.released = true; } }),
+  } })`);
+  await page.goto("/");
+  const card = page.locator(".recipe-card", { hasText: gingerPork.title });
+  await card.click();
+  await page.getByRole("button", { name: "画面を消さない" }).click();
+  await expect(page.getByRole("button", { name: "画面を消さない：オン" })).toBeVisible();
+  await page.getByRole("button", { name: "← レシピ一覧へ" }).click();
+  await card.click();
+  await expect(page.getByRole("button", { name: "画面を消さない", exact: true })).toHaveAttribute("aria-pressed", "false");
+});
+
 test("レシピからなくなった絞り込みは外して復元する", async ({ page }) => {
   await page.route("**/data/recipes.json", (route) => route.fulfill({ json: storedRecipes }));
   await page.goto("/");

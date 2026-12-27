@@ -37,11 +37,18 @@ function filterOptions() {
   };
 }
 
+// 条件を変えると一覧の長さが変わり、覚えていた位置は使えなくなる。
+function forgetListScroll() {
+  state.listScroll = null;
+  if (history.state?.listScroll != null) history.replaceState({ ...history.state, listScroll: null }, "");
+}
+
 // 条件に合わなくなったレシピを閉じるのは、利用者が条件を変えたときだけにする。
 // 復元した条件に合わないレシピも、URLを開いたときや編集を保存したあとは表示する。
 function changeConditions(changes) {
   Object.assign(state, changes);
   saveConditions(browserStorage, state);
+  forgetListScroll();
   if (state.selectedId && resolveSelection(filteredRecipes(), state.selectedId).changed) {
     state.selectedId = "";
     state.servings = null;
@@ -134,26 +141,24 @@ function renderDetail() {
   $("#backToList")?.addEventListener("click", returnToList);
   $("#wakeLockButton")?.addEventListener("click", toggleWakeLock);
   const servingsInput = $("#servingsInput");
-  const commitServings = () => {
-    if (!servingsInput) return;
-    const value = Number(servingsInput.value);
+  const amounts = [...document.querySelectorAll(".ingredient-amount")];
+  // 詳細全体を描き直すと、入力欄を離れるきっかけになったボタンが消えて押せなくなるため、分量だけを直す。
+  const changeServings = (value) => {
+    if (state.selectedId !== recipe.id) return;
     state.servings = Math.min(30, Math.max(1, value || recipe.servings));
-    renderDetail();
+    servingsInput.value = state.servings;
+    (recipe.ingredients ?? []).forEach((ingredient, index) => { amounts[index].textContent = displayAmount(ingredient, recipe, state.servings); });
   };
+  const commitServings = () => changeServings(Number(servingsInput.value));
   servingsInput?.addEventListener("input", (event) => {
     state.servings = event.target.value === "" ? null : Math.min(30, Math.max(1, Number(event.target.value)));
   });
   servingsInput?.addEventListener("change", commitServings);
   servingsInput?.addEventListener("blur", commitServings);
   document.querySelectorAll("[data-servings-delta]").forEach((button) => button.addEventListener("click", () => {
-    const current = Number(servingsInput?.value) || recipe.servings;
-    state.servings = Math.min(30, Math.max(1, current + Number(button.dataset.servingsDelta)));
-    renderDetail();
+    changeServings((Number(servingsInput.value) || recipe.servings) + Number(button.dataset.servingsDelta));
   }));
-  $("#resetServings")?.addEventListener("click", () => {
-    state.servings = recipe.servings;
-    renderDetail();
-  });
+  $("#resetServings")?.addEventListener("click", () => changeServings(recipe.servings));
 }
 
 async function toggleWakeLock() {
@@ -189,7 +194,8 @@ function showList() {
   render();
   const viewedCard = $(".recipe-card.selected");
   if (state.listScroll !== null) window.scrollTo(0, state.listScroll);
-  else viewedCard?.scrollIntoView({ block: "center" });
+  else if (viewedCard) viewedCard.scrollIntoView({ block: "center" });
+  else window.scrollTo(0, 0);
   viewedCard?.focus({ preventScroll: true });
 }
 
@@ -200,15 +206,26 @@ function selectRecipe(id) {
   state.viewedId = recipe.id;
   state.servings = recipe.servings ?? null;
   render();
-  $("#recipeDetail").scrollIntoView({ block: "start" });
+  showDetailTop();
   $("#recipeDetail").focus({ preventScroll: true });
   return true;
 }
 
+// 一覧と並ぶ幅ですぐに移動すると、ダブルクリックの2回目が別のレシピに当たる。
+function showDetailTop() {
+  const detail = $("#recipeDetail");
+  const { top } = detail.getBoundingClientRect();
+  if (top >= 0 && top < window.innerHeight / 2) return;
+  const listIsVisible = $(".search-panel").getClientRects().length > 0;
+  detail.scrollIntoView({ behavior: listIsVisible ? "smooth" : "auto", block: "start" });
+}
+
 function openFromList(id) {
-  const openedFromList = !state.selectedId;
-  state.listScroll = window.scrollY;
-  history.pushState({ openedFromList }, "", recipeUrl(window.location, id));
+  if (id !== state.selectedId) {
+    const openedFromList = !state.selectedId;
+    state.listScroll = window.scrollY;
+    history.pushState({ openedFromList, listScroll: state.listScroll }, "", recipeUrl(window.location, id));
+  }
   selectRecipe(id);
 }
 
@@ -217,6 +234,19 @@ function render() {
   renderFilters();
   renderList(filteredRecipes());
   renderDetail();
+}
+
+function takeSavedNotice() {
+  try {
+    const savedRecipe = sessionStorage.getItem("recipeSaved");
+    const deletedRecipe = sessionStorage.getItem("recipeDeleted");
+    sessionStorage.removeItem("recipeSaved");
+    sessionStorage.removeItem("recipeDeleted");
+    if (savedRecipe) return `「${savedRecipe}」を保存しました`;
+    return deletedRecipe ? `「${deletedRecipe}」を完全に削除しました` : "";
+  } catch {
+    return "";
+  }
 }
 
 async function init() {
@@ -229,26 +259,24 @@ async function init() {
     // 読み込みを待つ間に入力された検索語も反映する。
     Object.assign(state, dropMissingOptions({ ...state, query: $("#searchInput").value }, filterOptions()));
     saveConditions(browserStorage, state);
-    const savedRecipe = sessionStorage.getItem("recipeSaved");
-    const deletedRecipe = sessionStorage.getItem("recipeDeleted");
-    if (savedRecipe || deletedRecipe) {
-      sessionStorage.removeItem("recipeSaved");
-      sessionStorage.removeItem("recipeDeleted");
+    const savedNotice = takeSavedNotice();
+    if (savedNotice) {
       const notice = document.createElement("p");
       notice.className = "toast";
       notice.setAttribute("role", "status");
-      notice.textContent = savedRecipe ? `「${savedRecipe}」を保存しました` : `「${deletedRecipe}」を完全に削除しました`;
+      notice.textContent = savedNotice;
       document.body.append(notice);
       setTimeout(() => notice.remove(), 4500);
     }
     $("#searchInput").addEventListener("input", (event) => changeConditions({ query: event.target.value }));
     $("#clearFilters").addEventListener("click", () => { $("#searchInput").value = ""; changeConditions(emptyConditions()); });
     $("#filterToggle").addEventListener("click", () => setFiltersOpen($("#filterPanel").hidden));
+    state.listScroll = history.state?.listScroll ?? null;
     const requestedId = recipeIdFromLocation(window.location);
-    if (requestedId && !selectRecipe(requestedId)) {
-      history.replaceState({}, "", recipeUrl(window.location, ""));
-      render();
-    } else if (!requestedId) render();
+    if (requestedId && selectRecipe(requestedId)) return;
+    if (requestedId) history.replaceState({}, "", recipeUrl(window.location, ""));
+    render();
+    window.scrollTo(0, state.listScroll ?? 0);
   } catch (error) {
     document.body.classList.add("load-failed");
     $("#recipeDetail").innerHTML = `<div class="empty-detail"><h2>レシピを読み込めませんでした</h2><p>HTTPサーバー経由で web/ を開いてください。</p></div>`;
@@ -263,7 +291,15 @@ window.addEventListener("popstate", () => {
     return;
   }
   if (!state.selectedId) state.listScroll = window.scrollY;
-  if (!selectRecipe(recipeId)) showList();
+  if (!selectRecipe(recipeId)) {
+    history.replaceState({}, "", recipeUrl(window.location, ""));
+    showList();
+  }
+});
+
+// ほかのページへ移ると覚えた位置が消えるため、一覧の履歴に残しておく。
+window.addEventListener("pagehide", () => {
+  if (state.recipes.length && !state.selectedId) history.replaceState({ ...history.state, listScroll: window.scrollY }, "");
 });
 
 document.addEventListener("visibilitychange", async () => {
