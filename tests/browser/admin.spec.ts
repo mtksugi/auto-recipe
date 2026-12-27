@@ -75,15 +75,47 @@ test("手順に添える分量を編集画面で確かめ、手順ごとに外�
   await expect(previews).toHaveText(["表示: 水（200ml）を加えて沸騰させる。", ""]);
   await expect(page.locator("#amountsHelp")).toBeEmpty();
 
-  await page.getByLabel("分量を添える").first().uncheck();
+  await page.getByLabel("手順1: 分量を添え").uncheck();
   await expect(previews.first()).toBeEmpty();
+  await expect(page.locator("#amountsHelp")).toHaveText("手順に分量を添えていない材料: 水");
   await page.getByRole("button", { name: "この内容で保存" }).click();
   await expect(page.locator(".step-text").first()).toHaveText("水を加えて沸騰させる。");
 
   const saved = (await listRecipes(request)).find(({ id }) => id === markedStew.id);
   expect(saved?.steps).toEqual([{ ...markedStew.steps[0], amounts_off: true }, markedStew.steps[1]]);
   await page.getByRole("link", { name: "編集" }).click();
-  await expect(page.getByLabel("分量を添える").first()).not.toBeChecked();
+  await expect(page.getByLabel("手順1: 分量を添え")).not.toBeChecked();
+});
+
+test("保存中は、入力、キャンセル、削除を止める", async ({ page, request }) => {
+  await saveRecipe(request, markedStew);
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  let finishSaving = () => {};
+  const saving = new Promise<void>((resolve) => { finishSaving = resolve; });
+  await page.route("**/api/save", async (route) => {
+    await saving;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "この内容で保存" }).click();
+  await expect(page.locator("#saveStatus")).toHaveText("保存中です。");
+  await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", true);
+  await expect(page.locator("#dangerZone")).toHaveJSProperty("inert", true);
+
+  finishSaving();
+  await expect(page.locator("#saveError")).toContainText("通信できませんでした");
+  await expect(page.locator("#recipeForm")).toHaveJSProperty("inert", false);
+  await expect(page.locator("#dangerZone")).toHaveJSProperty("inert", false);
+  await expect(page.getByRole("button", { name: "この内容で保存" })).toBeFocused();
+});
+
+test("手順を削除すると番号と表示を合わせ、空にすると表示を消す", async ({ page, request }) => {
+  await saveRecipe(request, markedStew);
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  await page.getByLabel("手順1", { exact: true }).fill("");
+  await expect(page.locator(".step-preview").first()).toBeEmpty();
+  await page.locator("#stepsEditor").getByRole("button", { name: "削除" }).first().click();
+  await page.getByRole("button", { name: "手順を追加" }).click();
+  await expect(page.locator("#stepsEditor .step-number")).toHaveText(["1", "2"]);
 });
 
 test("手順に分量を添えていない材料を、編集画面で知らせる", async ({ page, request }) => {
@@ -97,7 +129,7 @@ test("材料か手順を変えると、分量の印をすべて捨てて保存�
   await page.goto(`/admin.html?recipe=${markedStew.id}`);
   await page.locator("#stepsEditor textarea").nth(1).fill("しょうゆを加える。");
   await expect(page.locator(".step-preview")).toHaveText(["", ""]);
-  await expect(page.locator("#amountsHelp")).toHaveText("保存すると、材料欄の分量を手順に添えます。");
+  await expect(page.locator("#amountsHelp")).toHaveText("材料か手順を変えたため、保存するときに分量を添え直します。");
   await page.getByRole("button", { name: "この内容で保存" }).click();
   // この環境ではAIを使わないため、印のないまま元の文で表示する。
   await expect(page.locator(".step-text")).toHaveText(["水を加えて沸騰させる。", "しょうゆを加える。"]);
@@ -112,7 +144,7 @@ test("保存に失敗すると、入力を残して理由を表示する", async
   await page.route("**/api/save", (route) => route.fulfill({ status: 400, json: { error: "保存先に接続できません" } }));
   await page.getByRole("button", { name: "この内容で保存" }).click();
 
-  await expect(page.locator("#saveError")).toHaveText("保存先に接続できません");
+  await expect(page.locator("#saveError")).toHaveText("保存できませんでした。保存先に接続できません");
   await expect(page.getByLabel("タイトル")).toHaveValue("保存できない変更");
   await expect(page.getByRole("button", { name: "この内容で保存" })).toBeEnabled();
 });

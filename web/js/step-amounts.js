@@ -162,11 +162,11 @@ export function isFullAmount(text, ingredient) {
     || plain(text) === plain(`${ingredient.amount}${ingredient.unit ?? ""}`);
 }
 
-/** 印を付け終えたレシピで、どの手順にも印がない材料。 */
+/** 印を付け終えたレシピで、どの手順でも分量を示せていない材料。 */
 export function unmarkedIngredients(recipe) {
   const steps = recipe.steps ?? [];
   if (!steps.length || !steps.every((step) => step.amounts)) return [];
-  const marked = new Set(steps.flatMap((step) => step.amounts.flatMap((mark) => mark.ingredient_refs)));
+  const marked = new Set(steps.flatMap((step) => usableMarks(step, recipe).flatMap((mark) => mark.ingredient_refs)));
   return (recipe.ingredients ?? []).filter((item) => !marked.has(item.id));
 }
 

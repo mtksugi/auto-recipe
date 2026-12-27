@@ -4,7 +4,7 @@ import app from "../../worker/index";
 import { stepAmountMarks } from "../../worker/step-amounts";
 import type { StepAmountsAnswer } from "../../worker/step-amounts";
 import type { Recipe } from "../../worker/types";
-import { MemoryBucket, environment, recipe, save } from "./fixtures";
+import { MemoryBucket, environment, recipe, request, save } from "./fixtures";
 
 type Mention = StepAmountsAnswer["mentions"][number];
 
@@ -70,6 +70,7 @@ describe("turning the answer into marks", () => {
     const value = recipeWith([["水", "200", "ml"], ["米", "2", "合"]], "米を浸水させ、1を炊く。");
     const result = marked(value, [
       mention(1, "水"), mention(1, "1", { ingredient_ids: ["米"] }), mention(1, "だし", { ingredient_ids: ["水"] }), mention(9, "米"),
+      mention(1, "米", { occurrence: 0 }), mention(1, "米", { occurrence: -1 }), mention(1, "米", { occurrence: 1e9 }),
       mention(1, "米", { ingredient_ids: ["不明"] }),
     ], [amount(1, "3合", "米"), amount(1, "", "米")]);
     expect(result.steps[0].amounts).toEqual([]);
@@ -148,6 +149,46 @@ describe("marking on save", () => {
   it("keeps the first answer when the second request fails", async () => {
     stepAnswers(() => answer(mention(1, "水")), () => { throw new Error("timeout"); });
     expect((await savedSteps(water))[0].amounts).toEqual([waterMark]);
+  });
+
+  it("keeps a later save and a deletion made while the marks are being decided", async () => {
+    for (const interrupt of ["save", "delete"]) {
+      const bucket = new MemoryBucket();
+      const env = environment(bucket);
+      let reply: (response: Response) => void = () => {};
+      const asked = new Promise<void>((resolve) => {
+        stepAnswers(() => { resolve(); return new Promise<Response>((done) => { reply = done; }); });
+      });
+      const background: Promise<unknown>[] = [];
+      const first = request(env, water, background);
+      await asked;
+      // 答えを待つ前に保存は済んでいる。
+      expect(bucket.values.get("users/dev%3Aowner/recipes/one.json")).toContain("水と塩を加える。");
+      const later = { ...water, title: "あとの保存", steps: [{ ...water.steps[0], amounts: [] }] };
+      if (interrupt === "save") await save(env, later);
+      else await app.request("/api/recipes/one", { method: "DELETE" }, env);
+      reply(answer(mention(1, "水"), mention(1, "塩")));
+      expect((await first).status).toBe(200);
+      await Promise.all(background);
+      expect(JSON.parse(bucket.values.get("users/dev%3Aowner/data/recipes.json")!)).toEqual(interrupt === "save" ? [later] : []);
+    }
+  });
+
+  it("asks again when the share cannot be shown", async () => {
+    const half = recipeWith([["牛乳", "200", "ml"]], "牛乳の半量を加える。");
+    const milk = (share: string) => answer(mention(1, "牛乳の半量", { ingredient_ids: ["牛乳"], share }));
+    stepAnswers(() => milk("半量"), () => milk("1/2"));
+    expect((await savedSteps(half))[0].amounts).toEqual([expect.objectContaining({ share: "1/2" })]);
+  });
+
+  it("gives up after the time limit", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    timeout.mockImplementation((ms) => ms === 20_000 ? AbortSignal.abort() : new AbortController().signal);
+    openAI.mockImplementation(async (_url, init) => {
+      init?.signal?.throwIfAborted();
+      return Response.json({ output_text: '{"entries":[]}' });
+    });
+    expect(await savedSteps(water)).toEqual(water.steps);
   });
 
   it.each([

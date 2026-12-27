@@ -21,4 +21,14 @@ describe("admin recipe submission", () => {
     expect(storage.setItem).toHaveBeenCalledWith("recipeSaved", recipe.title);
     expect(navigate).toHaveBeenCalledWith("/?recipe=special%2Fid");
   });
+
+  it.each([
+    ["the connection fails", () => Promise.reject(new TypeError("Failed to fetch")), "通信できませんでした"],
+    ["the response is not JSON", () => Promise.resolve(new Response("<html>", { status: 502 })), "時間をおいて"],
+    ["the server gives a reason", () => Promise.resolve(Response.json({ error: "タイトルが必要です" }, { status: 400 })), "タイトルが必要です"],
+  ])("explains the failure when %s", async (_case, fetcher, message) => {
+    const navigate = vi.fn();
+    await expect(saveRecipeAndRedirect({ id: "a", title: "a" }, { fetcher, storage: { setItem: vi.fn() }, navigate })).rejects.toThrow(message);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

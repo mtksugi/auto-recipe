@@ -35,8 +35,10 @@ function withoutAmounts(step) {
 
 /** 分量の印はレシピ全体で決まるため、材料か手順が変わったら、変えていない手順の印も捨てて付け直す。 */
 export function dropStaleAmounts(original, recipe) {
+  // 画面は材料の前後の空白を除き、空欄をnullにするため、同じ形にそろえて比べる。
+  const plain = (text) => text?.trim() || null;
   const basis = (value) => JSON.stringify([
-    (value?.ingredients ?? []).map(({ id, name, amount, unit }) => [id, name, amount, unit]),
+    (value?.ingredients ?? []).map(({ id, name, amount, unit }) => [id, plain(name), plain(amount), plain(unit)]),
     (value?.steps ?? []).map(({ text }) => text),
   ]);
   if (basis(original) === basis(recipe)) return recipe;

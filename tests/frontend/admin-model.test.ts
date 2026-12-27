@@ -63,6 +63,8 @@ describe("admin editor model", () => {
     expect(dropStaleAmounts(original, { ...original, title: "だし巻き" }).steps).toEqual(original.steps);
     expect(dropStaleAmounts(original, { ...original, steps: original.steps.slice(0, 1) }).steps).toEqual(unmarked.slice(0, 1));
     expect(dropStaleAmounts(original, { ...original, ingredients: [{ ...original.ingredients[0], amount: "3" }] }).steps).toEqual(unmarked);
+    const loose = { ...original, ingredients: [{ id: "salt", name: "塩 ", amount: "", unit: "" }] };
+    expect(dropStaleAmounts(loose, { ...loose, ingredients: [{ id: "salt", name: "塩", amount: null, unit: null }] }).steps).toEqual(loose.steps);
     expect(dropStaleAmounts(original, { ...original, ingredients: [] }).steps).toEqual(unmarked);
   });
 

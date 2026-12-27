@@ -1,11 +1,12 @@
 import stepAmountsPrompt from "../prompts/step_amounts.md";
 import stepAmountsSchema from "../schemas/step-amounts.schema.json";
 import { canScale, fixedAmounts, isFullAmount, unmarkedIngredients } from "../web/js/step-amounts.js";
+import { saveUserStepAmounts } from "./coordinator";
 import { requestOpenAIJson } from "./openai";
 import { validateSchema } from "./storage";
 import type { Env, Recipe, StepAmount } from "./types";
 
-// 保存と取り込みを待たせすぎないよう、見直しを含めてこの時間で諦める。
+// 取り込みと編集の画面を待たせすぎず、応答後の処理の上限の30秒にも収まるよう、見直しを含めてこの時間で諦める。
 const MARK_TIMEOUT_MS = 20_000;
 
 interface Mention {
@@ -194,5 +195,17 @@ export async function markStepAmounts(env: Env, recipe: Recipe): Promise<Recipe>
   } catch (error) {
     console.error("手順の分量に印を付けられませんでした", error);
     return marked;
+  }
+}
+
+/** 保存済みのレシピに印を書き足し、いま保存されている内容を返す。書き足せなくても、保存は成功のままにする。 */
+export async function markSavedRecipe(env: Env, userId: string, recipe: Recipe): Promise<Recipe> {
+  const marked = await markStepAmounts(env, recipe);
+  if (marked === recipe) return recipe;
+  try {
+    return await saveUserStepAmounts(env, userId, marked) ? marked : recipe;
+  } catch (error) {
+    console.error("手順の分量の印を保存できませんでした", error);
+    return recipe;
   }
 }
