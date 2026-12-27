@@ -2,9 +2,17 @@ import { normalize } from "./normalize.js";
 
 export const NO_URL = "no-url";
 const YOUTUBE = "youtube.com";
-const HOST_ALIASES = new Map([["youtu.be", YOUTUBE], ["music.youtube.com", YOUTUBE]]);
+const HOST_ALIASES = new Map([
+  ["youtu.be", YOUTUBE],
+  ["music.youtube.com", YOUTUBE],
+  ["fb.watch", "facebook.com"],
+  ["threads.net", "threads.com"],
+  ["twitter.com", "x.com"],
+  ["vm.tiktok.com", "tiktok.com"],
+  ["vt.tiktok.com", "tiktok.com"],
+]);
 // 1つのドメインに多くの発信者がいるサイト。ドメインではなく、発信者の名前ごとに分ける。
-const SHARED_HOSTS = [YOUTUBE, "ameblo.jp", "blog.livedoor.jp", "facebook.com", "instagram.com", "note.com", "tiktok.com", "x.com"];
+const SHARED_HOSTS = [YOUTUBE, "ameblo.jp", "blog.livedoor.jp", "facebook.com", "instagram.com", "lemon8-app.com", "note.com", "threads.com", "tiktok.com", "x.com"];
 
 export function safeHttpUrl(value) {
   if (!value) return null;
@@ -71,13 +79,17 @@ export function sourceOptions(recipes, names) {
 }
 
 /**
- * 同じサイトのレシピに保存されている名前。多くの発信者がいるサイトは、ドメインだけでは同じ引用元か分からないため探さない。
+ * 同じサイトのレシピに最も多く保存されている名前。同じ数なら、自動で付く名前と違うものを利用者が直した名前として選ぶ。
+ * 多くの発信者がいるサイトは、ドメインだけでは同じ引用元か分からないため探さない。
  * @returns {string | null}
  */
-export function savedSiteName(url, recipes) {
+export function savedSiteName(url, automaticName, recipes) {
   const host = siteHost(url);
   if (SHARED_HOSTS.includes(host)) return null;
-  return mostCommon(recipes.map(recipeSource).filter((source) => source.host === host && source.named).map(({ name }) => name)) ?? null;
+  const names = recipes.map(recipeSource).filter((source) => source.host === host && source.named).map(({ name }) => name);
+  const count = (target) => names.filter((name) => name === target).length;
+  const other = mostCommon(names.filter((name) => name !== automaticName));
+  return other && count(other) >= count(automaticName) ? other : null;
 }
 
 /**

@@ -106,6 +106,16 @@ describe("取り込んだレシピの引用元", () => {
     expect(source.site).toBe(expected);
   });
 
+  it("保存済みの動画を調べる通信が失敗しても取り込める", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubFetch({ site: "YouTube" }, async (url) => {
+      if (url === video) throw new Error("timeout");
+      return byVideo(url);
+    });
+    const { source } = await normalizeRecipe({ url: "https://youtu.be/sample" }, env, async () => [saved(video, "花子のごはん")]);
+    expect(source.site).toBe("見本チャンネル");
+  });
+
   it("保存済みの名前が多くても、チャンネルを調べる通信は30回までにする", async () => {
     const fetcher = stubFetch({ site: "YouTube" }, byVideo);
     const recipes = Array.from({ length: 40 }, (_, index) => saved(`https://youtu.be/v${index}`, `料理人${index}`));
@@ -118,9 +128,12 @@ describe("取り込んだレシピの引用元", () => {
   it.each([
     ["同じドメインで直した名前を使う", page, [saved("https://example.com/old", "花子のごはん")], "花子のごはん"],
     ["最も多い名前を使う", page, [saved("https://example.com/1", "見本"), saved("https://example.com/2", "花子"), saved("https://example.com/3", "花子")], "花子"],
+    ["同じ数なら、AIが読んだ名前より直した名前を使う", page, [saved("https://example.com/1", "AIが読んだ名前"), saved("https://example.com/2", "花子")], "花子"],
+    ["AIが読んだ名前のほうが多ければ、それを使う", page, [saved("https://example.com/1", "AIが読んだ名前"), saved("https://example.com/2", "AIが読んだ名前"), saved("https://example.com/3", "花子")], "AIが読んだ名前"],
     ["名前の欄にドメインが入っているだけなら使わない", page, [saved("https://example.com/old", "example.com")], "AIが読んだ名前"],
     ["別のドメインの名前は使わない", page, [saved("https://other.example/old", "花子のごはん")], "AIが読んだ名前"],
     ["多くの発信者がいるサイトでは使わない", "https://note.com/hanako/n/1", [saved("https://note.com/taro/n/1", "タロウ")], "AIが読んだ名前"],
+    ["共有用の短いURLでも、別の発信者の名前は使わない", "https://vt.tiktok.com/B/", [saved("https://vt.tiktok.com/A/", "投稿者A")], "AIが読んだ名前"],
   ])("サイトの保存済みの名前を引き継ぐ: %s", async (_, url, recipes, expected) => {
     stubFetch({ site: "AIが読んだ名前" }, byVideo);
     const { source } = await normalizeRecipe({ url }, env, async () => recipes);

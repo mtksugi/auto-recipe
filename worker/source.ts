@@ -59,7 +59,7 @@ async function savedChannelName(channel: Channel, automaticName: string, recipes
 async function savedName(url: string, channel: Channel | null, automaticName: string | null, savedRecipes: SavedRecipes): Promise<string | null> {
   try {
     const recipes = await savedRecipes() ?? [];
-    return channel && automaticName ? await savedChannelName(channel, automaticName, recipes) : savedSiteName(url, recipes);
+    return channel && automaticName ? await savedChannelName(channel, automaticName, recipes) : savedSiteName(url, automaticName, recipes);
   } catch (error) {
     console.error("保存済みの引用元の名前を確認できませんでした", error);
     return null;
