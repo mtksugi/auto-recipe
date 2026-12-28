@@ -44,6 +44,16 @@ test("編集画面のどの入力欄も、入力中に×で消せる", async ({ 
   }
 });
 
+test("入力欄の右端をダブルクリックしても、内容を消さない", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  const title = page.getByLabel("タイトル", { exact: true });
+  await expect(title).toHaveValue(gingerPork.title);
+  const { width, height } = (await title.boundingBox())!;
+  await title.dblclick({ position: { x: width - 22, y: height / 2 }, delay: 50 });
+  await expect(page.getByRole("button", { name: "入力を消す" })).toBeVisible();
+  await expect(title).toHaveValue(gingerPork.title);
+});
+
 test("手順を×で消すと、保存したあとの表示も消える", async ({ page, request }) => {
   await saveRecipe(request, markedStew);
   await page.goto(`/admin.html?recipe=${markedStew.id}`);
