@@ -1,6 +1,6 @@
 {
-  "name": "auto-recipe",
-  "short_name": "auto-recipe",
+  "name": "Recifolio",
+  "short_name": "Recifolio",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#f7f5ef",
