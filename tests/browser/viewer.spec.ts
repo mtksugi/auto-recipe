@@ -107,6 +107,8 @@ test("人数を変えると分量が変わり、標準に戻せる", async ({ pa
   await page.goto(`/?recipe=${gingerPork.id}`);
   const amounts = page.locator(".ingredient-amount");
   await expect(amounts).toHaveText(["200g", "1個", "少々"]);
+  // 16pxより小さいと、iPhoneで選んだときに画面が拡大される。
+  await expect(page.getByRole("spinbutton", { name: "人数" })).toHaveCSS("font-size", "16px");
 
   await page.getByRole("button", { name: "人数を1人増やす" }).click();
   await expect(page.getByRole("spinbutton", { name: "人数" })).toHaveValue("3");

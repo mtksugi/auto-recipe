@@ -56,6 +56,21 @@ test("入力欄の文字を、iPhoneで画面が拡大されない大きさに�
   }
 });
 
+test("複数行の欄では、文字と×が重ならない場所を空ける", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  const step = page.getByLabel("手順1", { exact: true });
+  const textEnd = async () => {
+    const box = (await step.boundingBox())!;
+    return box.x + box.width - await page.evaluate<number>("parseFloat(getComputedStyle(document.querySelector('#stepsEditor textarea')).paddingRight)");
+  };
+  const before = await textEnd();
+  await step.focus();
+  const clear = page.getByRole("button", { name: "入力を消す" });
+  await expect(clear).toBeVisible();
+  expect(await textEnd()).toBe(before);
+  expect(before).toBeLessThanOrEqual((await clear.boundingBox())!.x);
+});
+
 test("入力欄の右端をダブルクリックしても、内容を消さない", async ({ page }) => {
   await page.goto(`/admin.html?recipe=${gingerPork.id}`);
   const title = page.getByLabel("タイトル", { exact: true });
