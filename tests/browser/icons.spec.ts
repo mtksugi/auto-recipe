@@ -1,5 +1,8 @@
 import { expect, test } from "./fixtures";
 
+// ICOは、入っている画像のうち一番大きいものの寸法になる。SVGは寸法を持たないため、縦横が等しいことだけを見る。
+const expectedSizes = new Map([["/favicon.ico", 48], ["/apple-touch-icon.png", 180]]);
+
 for (const path of ["/", "/admin.html"]) {
   test(`${path}のアイコンをすべて読み込める`, async ({ page, request }) => {
     await page.goto(path);
@@ -20,7 +23,7 @@ for (const path of ["/", "/admin.html"]) {
         return [image.naturalWidth, image.naturalHeight];
       })()`);
       expect(width).toBe(height);
-      if (iconPath === "/apple-touch-icon.png") expect(width).toBe(180);
+      expect(width).toBe(expectedSizes.get(iconPath) ?? width);
     }
   });
 }
