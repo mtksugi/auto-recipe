@@ -30,8 +30,8 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .search-box input { width: 100%; padding: 0 var(--clear-space) 0 0; border: 0; outline: 0; background: transparent; color: var(--ink); }
 .search-box input::-webkit-search-cancel-button { display: none; }
 .clear-field { position: relative; display: block; min-width: 0; }
-/* 1行の欄は狭くても値を見せるため、入力中だけボタンの場所を空ける。複数行の欄は、折り返しが動かないようにいつも空ける。 */
-.clear-field:focus-within, .clear-field:has(> textarea), .search-box .clear-field { --clear-space: 44px; }
+/* 1行の欄は狭くても値を見せるため、入力中だけボタンの場所を空ける。複数行の欄は折り返しが、数字の欄は増減の矢印が動かないように、いつも空ける。 */
+.clear-field:focus-within, .clear-field:has(> textarea, > [type="number"]), .search-box .clear-field { --clear-space: 44px; }
 .clear-field > input { min-height: 44px; }
 .clear-field > textarea { display: block; }
 .clear-button { position: absolute; top: 0; right: 0; display: none; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }

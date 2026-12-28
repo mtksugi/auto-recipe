@@ -54,6 +54,20 @@ test("入力欄の右端をダブルクリックしても、内容を消さな�
   await expect(title).toHaveValue(gingerPork.title);
 });
 
+test("数字の欄の矢印を続けて押しても、×に変わって消えない", async ({ page, isMobile }) => {
+  test.skip(isMobile, "増減の矢印は、マウスを使う画面だけに出る。");
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  const servings = page.getByLabel("元の人数", { exact: true });
+  await expect(servings).toHaveValue("2");
+  const { width, height } = (await servings.boundingBox())!;
+  const arrow = { x: width - 53, y: height / 2 - 5 };
+  await servings.click({ position: arrow });
+  await expect(servings).toHaveValue("3");
+  await expect(page.getByRole("button", { name: "入力を消す" })).toBeVisible();
+  await servings.click({ position: arrow });
+  await expect(servings).toHaveValue("4");
+});
+
 test("手順を×で消すと、保存したあとの表示も消える", async ({ page, request }) => {
   await saveRecipe(request, markedStew);
   await page.goto(`/admin.html?recipe=${markedStew.id}`);
