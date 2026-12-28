@@ -31,7 +31,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .search-box input::-webkit-search-cancel-button { display: none; }
 .clear-field { position: relative; display: block; min-width: 0; }
 /* 1行の欄は狭くても値を見せるため、入力中だけボタンの場所を空ける。複数行の欄は折り返しが、数字の欄は増減の矢印が動かないように、いつも空ける。 */
-.clear-field:focus-within, .clear-field:has(> textarea, > [type="number"]), .search-box .clear-field { --clear-space: 44px; }
+.clear-field:focus-within, .clear-field:has(> textarea), .clear-field:has(> [type="number"]), .search-box .clear-field { --clear-space: 44px; }
 .clear-field > input { min-height: 44px; }
 .clear-field > textarea { display: block; }
 .clear-button { position: absolute; top: 0; right: 0; display: none; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
@@ -44,7 +44,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 @keyframes show-clear-button { from { visibility: hidden; } }
 /* マウスを使う端末では、複数行の欄の右端にスクロールバーが出る。 */
 @media (hover: hover) {
-  .clear-field:has(> textarea) { --clear-space: 60px; }
+  .clear-field:has(> textarea), .clear-field:has(> textarea):focus-within { --clear-space: 60px; }
   .clear-field > textarea ~ .clear-button { right: 16px; }
 }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
@@ -92,7 +92,7 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .detail-body { padding: 18px 30px 34px; }
 .detail-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 24px; }
 .servings-control { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
-.servings-control input { width: 56px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 8px; background: white; text-align: center; font: inherit; color: var(--ink); }
+.servings-control input { width: 56px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 8px; background: white; text-align: center; font: inherit; font-size: 16px; color: var(--ink); }
 .servings-step { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--accent); font-size: 20px; line-height: 1; cursor: pointer; }
 .servings-step:active { background: var(--accent-soft); }
 .servings-reset { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }

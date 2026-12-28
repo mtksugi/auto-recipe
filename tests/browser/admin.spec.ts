@@ -44,6 +44,33 @@ test("編集画面のどの入力欄も、入力中に×で消せる", async ({ 
   }
 });
 
+// iPhoneのSafariは、文字が16pxより小さい欄を選ぶと画面を拡大する。Chromiumでは再現しないため、文字の大きさで確かめる。
+test("入力欄の文字を、iPhoneで画面が拡大されない大きさにする", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue(gingerPork.title);
+  const fields = page.locator(".clear-field").locator("input, textarea");
+  const count = await fields.count();
+  expect(count).toBeGreaterThan(10);
+  for (let index = 0; index < count; index += 1) {
+    await expect(fields.nth(index)).toHaveCSS("font-size", "16px");
+  }
+});
+
+test("複数行の欄では、文字と×が重ならない場所を空ける", async ({ page }) => {
+  await page.goto(`/admin.html?recipe=${gingerPork.id}`);
+  const step = page.getByLabel("手順1", { exact: true });
+  const textEnd = async () => {
+    const box = (await step.boundingBox())!;
+    return box.x + box.width - await page.evaluate<number>("parseFloat(getComputedStyle(document.querySelector('#stepsEditor textarea')).paddingRight)");
+  };
+  const before = await textEnd();
+  await step.focus();
+  const clear = page.getByRole("button", { name: "入力を消す" });
+  await expect(clear).toBeVisible();
+  expect(await textEnd()).toBe(before);
+  expect(before).toBeLessThanOrEqual((await clear.boundingBox())!.x);
+});
+
 test("入力欄の右端をダブルクリックしても、内容を消さない", async ({ page }) => {
   await page.goto(`/admin.html?recipe=${gingerPork.id}`);
   const title = page.getByLabel("タイトル", { exact: true });
