@@ -1,4 +1,5 @@
 import { dropStaleAmounts, updateIngredient, updateSource, updateStep } from "./admin-model.js";
+import { clearable } from "./clear-button.js";
 import { configureEditNavigation } from "./admin-edit.js";
 import { recipeViewerUrl } from "./navigation.js";
 import { saveRecipeAndRedirect } from "./admin-save.js";
@@ -58,7 +59,7 @@ importTabs.forEach((tab, index) => {
 });
 
 function setStatus(message, error = false) { const el = $("#status"); el.textContent = message; el.classList.toggle("error", error); }
-function rowInput(value = "", placeholder = "") { const input = document.createElement("input"); input.value = value ?? ""; input.placeholder = placeholder; return input; }
+function rowInput(value = "", placeholder = "") { const input = document.createElement("input"); input.value = value ?? ""; input.placeholder = placeholder; return clearable(input); }
 
 function renderEditor(recipe) {
   candidate = structuredClone(recipe);
@@ -128,7 +129,7 @@ function appendStepRow(root, item, originalIndex) {
   const label = document.createElement("label"); const check = document.createElement("input"); check.type = "checkbox"; check.checked = !item.amounts_off; label.append(check, AMOUNTS_LABEL);
   const preview = document.createElement("p"); preview.className = "step-preview";
   amounts.append(label, preview);
-  row.append(number, text, remove, amounts); root.append(row);
+  row.append(number, clearable(text), remove, amounts); root.append(row);
 }
 
 /** 手順の番号と、保存したあとの表示を、今の入力に合わせる。 */
@@ -365,5 +366,6 @@ $("#confirmDelete").addEventListener("click", async () => {
   }
 });
 
+document.querySelectorAll("input:not([type=hidden], [type=file]), textarea").forEach(clearable);
 loadRecipeForEditing();
 if (!editingRecipeId) showConversion().catch(console.error);

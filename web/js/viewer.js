@@ -5,6 +5,7 @@ import {
   resolveSelection,
   uniqueValues,
 } from "./recipe.js";
+import { clearable } from "./clear-button.js";
 import { createIngredientIndex, ingredientOptions } from "./ingredients.js";
 import { recipeIdFromLocation, recipeUrl } from "./navigation.js";
 import { dropMissingOptions, emptyConditions, loadConditions, saveConditions } from "./search-conditions.js";
@@ -435,6 +436,7 @@ async function init() {
   history.scrollRestoration = "manual";
   Object.assign(state, loadConditions(browserStorage));
   $("#searchInput").value = state.query;
+  clearable($("#searchInput"));
   try {
     // 食材リストを読めなくても、レシピに書かれた食材名のままで検索と閲覧を続ける。
     const [recipes, ingredientList] = await Promise.all([

@@ -21,6 +21,59 @@ test("編集して保存すると、変更結果が表示される", async ({ pa
   });
 });
 
+test("編集画面のどの入力欄も、入力中に×で消せる", async ({ page, request }) => {
+  await saveRecipe(request, { ...markedStew, notes: ["架空のメモ"] });
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue(markedStew.title);
+  const clear = page.getByRole("button", { name: "入力を消す" });
+  await expect(clear).toHaveCount(0);
+
+  await page.getByRole("button", { name: "材料を追加" }).click();
+  await page.getByRole("button", { name: "手順を追加" }).click();
+  const fields = page.locator("#recipeForm").locator("input:not([type=hidden], [type=checkbox]), textarea");
+  const count = await fields.count();
+  expect(count).toBeGreaterThan(15);
+  for (let index = 0; index < count; index += 1) {
+    const field = fields.nth(index);
+    await field.fill(await field.getAttribute("type") === "number" ? "3" : "https://example.com/");
+    // 入力中の欄だけに出るため、ボタンは1つに決まる。
+    await clear.click();
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(clear).toHaveCount(0);
+  }
+});
+
+test("手順を×で消すと、保存したあとの表示も消える", async ({ page, request }) => {
+  await saveRecipe(request, markedStew);
+  await page.goto(`/admin.html?recipe=${markedStew.id}`);
+  await expect(page.locator(".step-preview").first()).toHaveText("表示: 水（200ml）を加えて沸騰させる。");
+  await page.getByLabel("手順1", { exact: true }).click();
+  await page.getByRole("button", { name: "入力を消す" }).click();
+  await expect(page.locator(".step-preview").first()).toBeEmpty();
+});
+
+test("取り込むURLを×で消せ、読み取り中は消せない", async ({ page }) => {
+  let finishReading = () => {};
+  const reading = new Promise<void>((resolve) => { finishReading = resolve; });
+  await page.route("**/api/normalize", async (route) => {
+    await reading;
+    await route.fulfill({ status: 400, json: { error: "ページを読み取れませんでした" } });
+  });
+  await page.goto("/admin.html");
+  const url = page.getByLabel("レシピのURL", { exact: true });
+  const clear = page.getByRole("button", { name: "入力を消す" });
+  await url.fill("https://example.com/a");
+  await clear.click();
+  await url.fill("https://example.com/b");
+  await url.press("Enter");
+  await expect(page.getByText("レシピを読み取っています")).toBeVisible();
+  await expect(clear).toHaveCount(0);
+  finishReading();
+  await expect(page.locator("#status")).toContainText("ページを読み取れませんでした");
+  await expect(url).toHaveValue("https://example.com/b");
+});
+
 test("引用元の名前とURLを直して保存できる", async ({ page, request }) => {
   await page.goto(`/admin.html?recipe=${gingerPork.id}`);
   await page.getByLabel("引用元の名前").fill("サンプルキッチン");
