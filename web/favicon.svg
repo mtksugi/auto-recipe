@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 表紙に鍋を描いたレシピの本。変えたら tools/build_icons.mjs でPNGとICOを作り直す。 -->
+  <clipPath id="cover"><rect width="64" height="64" rx="12"/></clipPath>
+  <g clip-path="url(#cover)">
+    <path fill="#c65d3f" d="M0 0h64v64H0z"/>
+    <path fill="#f2c9a1" d="M0 0h12v64H0z"/>
+  </g>
+  <g fill="#fffdf8">
+    <circle cx="38" cy="16" r="4"/>
+    <path d="M22 29a16 10 0 0 1 32 0z"/>
+    <path d="M18 32h40v7h-4v5a8 8 0 0 1-8 8H30a8 8 0 0 1-8-8v-5h-4z"/>
+  </g>
+</svg>
