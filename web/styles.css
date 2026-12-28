@@ -24,9 +24,29 @@ h1 { margin: 0; font-family: Georgia, serif; font-size: 30px; letter-spacing: -.
 .header-link.secondary { border: 1px solid var(--line); background: var(--card); color: var(--accent); }
 .layout { display: grid; grid-template-columns: minmax(280px, 390px) minmax(0, 1fr); gap: 24px; max-width: 1280px; margin: 0 auto; padding: 0 28px 48px; }
 .search-panel { min-width: 0; }
-.search-box { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--muted); }
-.search-box span { font-size: 25px; line-height: 1; }
-.search-box input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); }
+.search-box { display: flex; align-items: center; gap: 8px; padding: 3px 3px 3px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--muted); }
+.search-box > [aria-hidden] { font-size: 25px; line-height: 1; }
+.search-box .clear-field { flex: 1; }
+.search-box input { width: 100%; padding: 0 var(--clear-space) 0 0; border: 0; outline: 0; background: transparent; color: var(--ink); }
+.search-box input::-webkit-search-cancel-button { display: none; }
+.clear-field { position: relative; display: block; min-width: 0; }
+/* 1行の欄は狭くても値を見せるため、入力中だけボタンの場所を空ける。複数行の欄は折り返しが、数字の欄は増減の矢印が動かないように、いつも空ける。 */
+.clear-field:focus-within, .clear-field:has(> textarea, > [type="number"]), .search-box .clear-field { --clear-space: 44px; }
+.clear-field > input { min-height: 44px; }
+.clear-field > textarea { display: block; }
+.clear-button { position: absolute; top: 0; right: 0; display: none; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
+/* 編集画面は欄が多く、触れただけで内容を消さないように、入力中の欄だけに出す。検索欄には、文字があればいつも出す。 */
+.clear-field:focus-within > :enabled:not(:placeholder-shown) ~ .clear-button,
+.search-box .clear-field > :not(:placeholder-shown) ~ .clear-button { display: grid; }
+/* 欄の右端をダブルクリックしたとき、1回目で現れたボタンを2回目で押さないように、少し遅れて出す。 */
+.clear-field:focus-within > .clear-button { animation: show-clear-button .6s step-end; }
+.search-box .clear-field > .clear-button { animation: none; }
+@keyframes show-clear-button { from { visibility: hidden; } }
+/* マウスを使う端末では、複数行の欄の右端にスクロールバーが出る。 */
+@media (hover: hover) {
+  .clear-field:has(> textarea) { --clear-space: 60px; }
+  .clear-field > textarea ~ .clear-button { right: 16px; }
+}
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .active-filters { display: contents; }
 .filter-toggle { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); font-size: 13px; }

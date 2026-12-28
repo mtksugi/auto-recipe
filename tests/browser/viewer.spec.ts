@@ -42,6 +42,32 @@ test("検索と絞り込みを重ね、該当なしから条件を戻せる", as
   await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");
 });
 
+test("検索欄の×で検索語だけを消し、続けて入力できる", async ({ page }) => {
+  await page.goto("/");
+  await openFilters(page);
+  await page.locator("#categoryFilters").getByRole("button", { name: "汁物" }).click();
+  const search = page.getByRole("searchbox", { name: "材料や料理名で探す", exact: true });
+  const clear = page.getByRole("button", { name: "入力を消す" });
+  await expect(clear).toBeHidden();
+  await search.fill("なす");
+  await expect(page.getByText("条件に合うレシピがありません。")).toBeVisible();
+
+  // 復元した検索語も、入力欄を選ばずに消せる。
+  await page.reload();
+  await waitForList(page);
+  await expect(search).not.toBeFocused();
+  await clear.click();
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await expect(clear).toBeHidden();
+  await expect(page.locator(".recipe-card h3")).toHaveText(["具だくさん豚汁（架空）"]);
+
+  await page.keyboard.type("豚肉");
+  await expect(clear).toBeVisible();
+  await page.getByRole("button", { name: "検索条件をクリア" }).click();
+  await expect(clear).toBeHidden();
+});
+
 test("詳細を開き、ブラウザの戻る・進むで表示を行き来できる", async ({ page, request }) => {
   await fillLongList(request);
   await page.goto("/");
