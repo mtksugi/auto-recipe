@@ -12,7 +12,7 @@ async function renderPng(size, { square = false } = {}) {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(`<style>body { margin: 0; } svg { display: block; width: 100vw; height: 100vh; }</style>${svg}`);
   // iPhoneは自分で角を丸める。透明な角を残すと黒く表示される。
-  if (square) await page.locator("#cover rect").evaluate((cover) => cover.setAttribute("rx", "0"));
+  if (square) await page.locator("#background").evaluate((background) => background.setAttribute("rx", "0"));
   return page.screenshot({ omitBackground: !square });
 }
 
