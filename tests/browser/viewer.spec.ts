@@ -19,6 +19,21 @@ async function openFilters(page: Page): Promise<void> {
   await page.getByRole("button", { name: "カテゴリ・材料・引用元で絞り込む" }).click();
 }
 
+test("一覧、追加、編集の画面とホーム画面用の設定に、同じサイト名を出す", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Recipile");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Recipile");
+
+  await page.goto("/admin.html");
+  await expect(page).toHaveTitle("レシピを追加 | Recipile");
+
+  await page.goto(`/admin.html?recipe=${encodeURIComponent(gingerPork.id)}`);
+  await expect(page).toHaveTitle(`${gingerPork.title}を編集 | Recipile`);
+
+  const manifest = await (await request.get("/manifest.webmanifest")).json() as { name: string; short_name: string };
+  expect([manifest.name, manifest.short_name]).toEqual(["Recipile", "Recipile"]);
+});
+
 test("検索と絞り込みを重ね、該当なしから条件を戻せる", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#resultCount")).toHaveText("3件のレシピ");

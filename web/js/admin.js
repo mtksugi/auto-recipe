@@ -91,7 +91,7 @@ async function loadRecipeForEditing() {
     const recipes = await response.json();
     const recipe = recipes.find((item) => item.id === editingRecipeId);
     if (!recipe) throw new Error("編集するレシピが見つかりません");
-    document.title = `${recipe.title}を編集 | auto-recipe`;
+    document.title = `${recipe.title}を編集 | Recipile`;
     $("#pageTitle").textContent = "レシピを編集";
     $("#editorTitle").textContent = "保存済みレシピを編集";
     $("#editorHelp").textContent = "変更内容を確認して保存してください";
